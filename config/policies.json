@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "status": "proposed_not_implemented",
+  "default_profile": "public",
+  "categories": ["face", "license_plate", "name", "student_id", "cnic", "phone", "email", "address"],
+  "profiles": {
+    "public": {
+      "card_mode": "selective_or_whole_if_unresolved",
+      "mask_style": "opaque",
+      "actions": {"face": "conceal", "license_plate": "conceal", "name": "conceal", "student_id": "conceal", "cnic": "conceal", "phone": "conceal", "email": "conceal", "address": "conceal"},
+      "editable": false
+    },
+    "custom": {
+      "card_mode": "selective_or_whole_if_unresolved",
+      "mask_style": "opaque",
+      "actions": {"face": "conceal", "license_plate": "conceal", "name": "retain", "student_id": "retain", "cnic": "conceal", "phone": "conceal", "email": "conceal", "address": "conceal"},
+      "editable": true,
+      "requires_explicit_confirmation": true
+    },
+    "strict": {
+      "card_mode": "whole",
+      "mask_style": "opaque",
+      "actions": {"face": "conceal", "license_plate": "conceal", "name": "conceal", "student_id": "conceal", "cnic": "conceal", "phone": "conceal", "email": "conceal", "address": "conceal"},
+      "editable": false
+    }
+  }
+}

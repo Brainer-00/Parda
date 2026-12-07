@@ -1,0 +1,48 @@
+# Evaluation plan
+
+Status: protocol only. No results have been collected.
+
+## Data and splits
+
+Use synthetic visibly labelled cards and personal information, plus licensed or authorized face/plate samples. Separate training, validation and test images by source, subject or template before augmentation. Hold out unfamiliar card templates, lighting conditions, angles and distances. Record sample counts, provenance and usage terms. Do not use real CNICs in the training data or public report.
+
+## Metrics
+
+| Metric | Definition |
+| --- | --- |
+| Precision | Correct detections / all predicted sensitive detections |
+| Recall | Correct detections / all annotated sensitive regions |
+| mAP | Standard detector mean average precision with IoU thresholds stated |
+| Missed-sensitive-region rate | Annotated regions selected for protection that are not adequately covered / selected annotated regions |
+| Redaction coverage | Fraction of each selected annotated region covered by opaque masks (report threshold and distribution) |
+| Excessive redaction | Fraction of annotated retain regions unintentionally masked, with qualitative examples |
+| Live throughput and latency | Processed FPS and median/p95 frame-to-output delay at stated camera resolution and hardware |
+| Video processing time | Wall-clock time / input video duration; include encoding |
+
+Detection confidence is not a calibrated privacy guarantee. For a small test set report counts as well as percentages. Results for intentionally retained categories are tracked separately.
+
+## Test matrix
+
+| Case | Expected outcome |
+| --- | --- |
+| Synthetic student card with name, ID, phone and department | Default masks personal fields; department retained when not covered by another mask |
+| Same card, custom policy retains ID only | ID visible; name and phone still masked; override logged without values |
+| Strict card policy | Entire card masked irrespective of field rules |
+| Phone/CNIC text with spaces, hyphens and split OCR tokens | Supported formats detected; ambiguous cases recorded |
+| Unsupported or ambiguous address, handwriting, Urdu | Document misses; no general-language guarantee |
+| Moving face/card or newly appearing text | Measure exposure and delay on protected frames |
+| Detector exception or missing weights | Stop output or safe placeholder, never raw fallback |
+| No sensitive objects | Measure unnecessary masks |
+| Video export and image export | Playability, no recoverable original layer, metadata inspection, audio absent by default |
+| Logs and cancellation | No raw values or frames in application-managed history; temporary-file cleanup checked |
+
+## Experiments
+
+1. Establish face and OCR baseline using representative test samples on the laptop.
+2. Fine-tune the card/plate detector; log configuration, seeds where feasible, training loss and validation metrics. Compare with the starting baseline on the same held-out split.
+3. Compare privacy and utility under public, custom and strict policies.
+4. Compare local performance at different inference resolutions; record CPU, RAM, model format and input resolution.
+
+## Results template
+
+Populate a separate `results.md` after testing. Include dataset counts, split protocol, model versions, threshold choices, per-category precision/recall, redaction metrics, latency, examples of failures and limitations. Do not invent scores or treat a successful demonstration as validation.

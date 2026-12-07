@@ -1,0 +1,42 @@
+# Privacy notice
+
+Version 0.1 · Design-stage draft · 8 December 2026
+
+This notice describes the intended behavior of Parda, a university project. The application has not yet been implemented or audited. This notice must be reviewed against actual behavior before any release or use with personal data.
+
+## What Parda processes
+
+Parda is designed to process visual content selected by the operator: photographs, video files and camera frames. Depending on the active policy, the software may detect faces, identity cards, vehicle plates or readable personal information. It does not need to identify a person, verify a document or maintain a database of identities.
+
+## Where processing occurs
+
+The intended runtime is local on the operator's device. No cloud inference, external analytics or telemetry is planned. Installing dependencies or downloading weights may require an internet connection. Training in Colab will use only permitted, non-sensitive training material; personal media must not be uploaded there. Any future hosted version requires a separate privacy review and updated notice.
+
+## Retention and disclosure
+
+| Data | Intended handling |
+| --- | --- |
+| Input media | Read locally; original files remain under operator control. No permanent application-managed raw copy by default. |
+| Live frames and OCR text | Transient processing; no intentional persistent raw-frame or text logs. |
+| Temporary video files | Local restricted work directory; remove on success, cancellation and handled errors. Abnormal exits may leave files; provide cleanup on next start. |
+| Output media | Saved only when explicitly exported; retained under operator control. |
+| Policy settings | Local settings; do not contain personal field values. |
+| Audit summaries | Local optional history of categories, counts, policy, overrides, timestamps and processing errors. No images, raw text, names, numbers or source paths. Proposed default retention: 7 days, configurable or disabled. |
+
+The application should provide a clear history deletion control. Deleting an application record does not delete user-owned inputs or exported media. Operating-system caches, backups, crash dumps and downstream recipients are outside the application's direct control.
+
+## Operator choices
+
+A protective policy is selected by default. The operator can choose which categories to redact or retain when authorized, review processed output and choose whether to save it. Keeping a field visible may disclose it to anyone who sees the output. The software cannot withdraw previously shared media or determine consent automatically.
+
+## Known limitations
+
+Automated detection can miss small, obstructed, blurred, handwritten or unsupported text and objects. Blur may preserve information that can be inferred or reconstructed; opaque raster masking is the default for sensitive fields. Faces may remain identifiable through voice, clothing or context. No audio protection is provided; exported videos should omit audio by default. A local preview does not protect unrelated camera or screen-sharing applications. Parda does not guarantee anonymity or legal compliance.
+
+## Development and reporting
+
+Only fictional or explicitly authorized sample data may be used for development. Never attach real IDs, personal media or raw OCR text to public issues. Follow [SECURITY.md](SECURITY.md) for reporting. The repository maintainer will establish a private reporting route before public release.
+
+## Changes
+
+Update this notice whenever storage, processing, sharing, logging or dependency behavior changes. Release documentation must reflect tested behavior, not planned behavior.

@@ -1,0 +1,49 @@
+# Architecture and implementation notes
+
+Status: proposed, pending compatibility tests.
+
+```mermaid
+flowchart TD
+    A[Image / video / camera] --> B[Local media adapter]
+    B --> C[Visual object detection]
+    B --> D[Neural OCR]
+    D --> E[PII pattern and context rules]
+    C --> F[Common region representation]
+    E --> F
+    F --> G[Policy engine]
+    G --> H[Raster redaction]
+    H --> I[Protected preview or export]
+    G --> J[Non-content audit summary]
+    H -. processing failure .-> K[Stop or placeholder]
+```
+
+## Components
+
+| Component | Initial candidate | Responsibility |
+| --- | --- | --- |
+| Media adapter | OpenCV; FFmpeg if needed | Decode, capture, normalize frames, encode output |
+| Face detection | OpenCV YuNet ONNX | Face bounding boxes; no recognition |
+| Object detector | Lightweight YOLO nano model | Fine-tuned card/plate regions; confirm license before choosing implementation |
+| OCR | RapidOCR with ONNX Runtime | Text, coordinates and recognition confidence |
+| PII rules | Python regex and label context | Normalize and classify structured identifiers; limited name/address fields |
+| Policy engine | Python and validated JSON | Resolve category actions, overrides, mask modes and strict precedence |
+| Interface | Gradio, local only | Policy controls, processed preview, export and summary |
+| Audit | SQLite or JSONL | Minimal local event summaries; no OCR content |
+
+Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line.
+
+## Policy resolution
+
+Strict whole-card masking takes precedence over field-level retention. In a custom selective-card policy, a card detection can trigger OCR and field masking rather than blanket masking. A field-specific retain rule does not automatically reveal other fields. An enabled overlapping mask wins over a retained region. Warn when selective masking cannot confidently resolve the card; use whole-card masking or a withheld output for known processing uncertainty. Undetected objects remain possible.
+
+## Live processing
+
+Start with synchronous frame processing at reduced resolution and no raw-frame fallback. Prioritize text scanning in a dedicated document mode. A buffered or withheld frame is preferable to sending an unprocessed frame. Periodic OCR or tracking is an optimization only after tests show how new text and moving objects are handled. A camera preview is not a system-wide privacy filter; optional virtual camera integration is a separate milestone.
+
+## Training and optimization
+
+Use Colab for permitted synthetic card images and a suitably licensed plate dataset. Split by source/template before augmentation to reduce leakage. Export weights to a CPU-friendly format after comparing native and ONNX inference. Benchmark the baseline on the actual laptop before adding OpenVINO or multiple models. Use fictional cards that are clearly labelled as samples, not scans of real IDs.
+
+## Proposed source layout after implementation
+
+`src/parda/` (media, detectors, PII, policy, redaction, audit, UI), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). No empty application modules are included in the initial package to avoid implying implementation exists.

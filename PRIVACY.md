@@ -2,7 +2,7 @@
 
 Version 0.1 · Design-stage draft · 8 December 2026
 
-This notice describes the intended behavior of Parda, a university project. The application has not yet been implemented or audited. This notice must be reviewed against actual behavior before any release or use with personal data.
+This notice describes the intended behavior of Parda, a local visual redaction project. The application has not yet been implemented or audited. This notice must be reviewed against actual behavior before any release or use with personal data.
 
 ## What Parda processes
 
@@ -10,7 +10,7 @@ Parda is designed to process visual content selected by the operator: photograph
 
 ## Where processing occurs
 
-The intended runtime is local on the operator's device. No cloud inference, external analytics or telemetry is planned. Installing dependencies or downloading weights may require an internet connection. Training in Colab will use only permitted, non-sensitive training material; personal media must not be uploaded there. Any future hosted version requires a separate privacy review and updated notice.
+The intended runtime is local on the operator's device. No cloud inference, external analytics or telemetry is planned. Installing dependencies or downloading weights may require an internet connection. Training in a separate environment will use only permitted, non-sensitive training material; personal media must not be uploaded there. Any future hosted version requires a separate privacy review and updated notice.
 
 ## Retention and disclosure
 

@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+.ipynb_checkpoints/
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.vscode/
+.idea/
+# Private inputs, temporary files and output
+/local/
+/private/
+/uploads/
+/outputs/
+/tmp/
+/logs/
+/data/
+/runs/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+# Large model artifacts (track manifests separately)
+*.onnx
+*.pt
+*.pth
+*.safetensors
+# Media must be explicitly reviewed before inclusion
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.pdf
+!docs/assets/
+!docs/assets/**
+!sample_media/
+!sample_media/**
+# Review every exception before staging; ignore rules are not a privacy guarantee.

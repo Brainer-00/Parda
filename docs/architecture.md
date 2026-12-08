@@ -42,7 +42,7 @@ Start with synchronous frame processing at reduced resolution and no raw-frame f
 
 ## Training and optimization
 
-Use Colab for permitted synthetic card images and a suitably licensed plate dataset. Split by source/template before augmentation to reduce leakage. Export weights to a CPU-friendly format after comparing native and ONNX inference. Benchmark the baseline on the actual laptop before adding OpenVINO or multiple models. Use fictional cards that are clearly labelled as samples, not scans of real IDs.
+Use a GPU-enabled training environment where available, permitted synthetic card images and a suitably licensed plate dataset. Split by source/template before augmentation to reduce leakage. Export weights to a CPU-friendly format after comparing native and ONNX inference. Benchmark the baseline on representative CPU hardware before adding OpenVINO or multiple models. Use fictional cards that are clearly labelled as samples, not scans of real IDs.
 
 ## Proposed source layout after implementation
 

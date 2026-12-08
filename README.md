@@ -2,7 +2,7 @@
 
 Local visual redaction for photographs, recorded video and live camera feeds.
 
-Parda is a fifth-semester university neural networks project. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
+Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
 **Status:** Planning / pre-implementation. No working application, trained weights or measured results are included in this initial repository.
 
@@ -26,17 +26,20 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 | [Privacy notice](PRIVACY.md) | Planned handling of media and logs |
 | [Governance](docs/governance.md) | Disclosure rules, accountability, policy references |
 | [Evaluation plan](docs/evaluation.md) | Experiments, metrics and test cases |
-| [Development plan](docs/development-plan.md) | Milestones and four-person presentation plan |
+| [Development plan](docs/development-plan.md) | Implementation milestones and release criteria |
 | [Security](SECURITY.md) | Reporting failures without sharing private data |
 | [Third-party resources](THIRD_PARTY.md) | Candidate dependencies and licensing checks |
+| [Project status](docs/project-status.md) | Current progress and next milestone |
+| [Decisions](docs/decisions.md) | Architecture decisions and rationale |
+| [Contributing](CONTRIBUTING.md) | Development and review conventions |
 | [Example policy](config/policies.json) | Proposed policy data, not executable logic |
 
 ## Development target
 
-Windows laptop, Intel Core i3 (11th generation), 16 GB RAM, integrated camera; Google Colab for training where available. The initial implementation should benchmark on the actual laptop before committing to a frame-rate target. Python, OpenCV, YuNet, a lightweight OCR model and a small fine-tuned detector are candidates, not installed dependencies.
+The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. Python, OpenCV, YuNet, a lightweight OCR model and a small fine-tuned detector are candidates, not installed dependencies.
 
-## Academic and safety boundaries
+## Safety and release boundaries
 
-Use synthetic, visibly marked identity documents and authorized sample media for development and public demonstrations. Do not commit original personal documents, captured faces without permission, raw OCR output or local logs. Cite reused code, models and datasets, and report measured results and actual contributions.
+Use synthetic, visibly marked identity documents and authorized sample media for development and public demonstrations. Do not commit original personal documents, captured faces without permission, raw OCR output or local logs. Cite reused code, models and datasets, and report measured results and known limitations.
 
-Parda is an educational prototype, not a certified anonymization service or a substitute for a publication review. Licensing for the integrated project will be selected after dependency and model checks.
+Parda is a research prototype, not a certified anonymization service or a substitute for a publication review. Licensing for the integrated project will be selected after dependency and model checks.

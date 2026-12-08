@@ -38,7 +38,7 @@ Detection confidence is not a calibrated privacy guarantee. For a small test set
 
 ## Experiments
 
-1. Establish face and OCR baseline using representative test samples on the laptop.
+1. Establish face and OCR baseline using representative test samples on representative CPU hardware.
 2. Fine-tune the card/plate detector; log configuration, seeds where feasible, training loss and validation metrics. Compare with the starting baseline on the same held-out split.
 3. Compare privacy and utility under public, custom and strict policies.
 4. Compare local performance at different inference resolutions; record CPU, RAM, model format and input resolution.

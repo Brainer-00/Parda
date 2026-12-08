@@ -1,0 +1,27 @@
+# Architecture decisions
+
+This is a lightweight decision log. Proposed choices are subject to implementation evidence.
+
+## D001 — Local-first inference (accepted design constraint)
+
+Process media on the operator's device by default. This minimizes unnecessary transmission and permits offline use after setup. It constrains model size and requires CPU benchmarks. Cloud training on permitted data is separate from runtime inference.
+
+## D002 — Detection independent of disclosure (accepted)
+
+Detectors identify candidate regions; a separate policy engine resolves conceal or retain actions. Custom category retention is explicit. Strict whole-card masking and enabled overlapping masks take precedence. This allows different legitimate disclosure purposes without retraining detectors.
+
+## D003 — Opaque raster masking and no raw fallback (accepted)
+
+Use opaque masks by default for sensitive content, re-encode exports, and stop or withhold output on known processing failures. Review is still required because detectors can miss regions.
+
+## D004 — Lightweight face detector and neural OCR (proposed)
+
+Evaluate YuNet and RapidOCR/ONNX on representative CPU hardware before locking dependencies. Structured text recognition uses local pattern and context rules. Address/name support is limited to validated formats.
+
+## D005 — Train a small object detector (proposed)
+
+Fine-tune a detector for cards and plates using permitted data and synthetic identity documents. Verify licensing and dataset provenance before selection. Evaluate on held-out sources and compare against the starting baseline.
+
+## D006 — Static image workflow first (accepted)
+
+Validate coordinate mapping, classification, masking and local performance before extending the pipeline to video and live frames. A virtual camera and advanced multilingual OCR remain optional.

@@ -29,3 +29,7 @@ Validate coordinate mapping, classification, masking and local performance befor
 ## D007 — Face-only feasibility environment (provisional)
 
 Start with Python 3.12 and one OpenCV headless wheel. Use the dynamic-input YuNet model documented for OpenCV 5.x; retain the model outside Git and record its checksum. Validate native inference on representative hardware before expanding the dependency set. The first CLI withholds output for zero detections and is not a general anonymizer. OCR and user-facing policy behavior will be added after this test.
+
+## D008 — Separate OCR feasibility check (provisional)
+
+Use RapidOCR's local ONNX Runtime backend and classify recognized lines with structured patterns. Mask the full bounding rectangle of a matched line, with a small margin; precise field-level masking and multi-line reconstruction are later improvements. Keep recognized values out of logs. Test on a generated fictional document before combining face and text detectors.

@@ -37,3 +37,7 @@ Use RapidOCR's local ONNX Runtime backend and classify recognized lines with str
 ## D009 — Combined image pipeline and explicit disclosure (provisional implementation)
 
 Run face detection and OCR independently on the original image, resolve category actions once, then apply opaque masks. Public mode conceals all implemented categories; custom retention requires explicit confirmation. Overlapping selected masks win, so retention does not guarantee visibility. Strict whole-card mode is rejected until card detection exists. Report only category counts and latency. The observed OCR latency of 2,011 ms on one synthetic sample motivates separate live document processing rather than promising real-time OCR.
+
+## D010 — Label-assisted recognition (provisional)
+
+The combined sample missed a phone number although it was recognized in the separate text fixture. Add anchored sensitive-field labels as conservative cues independent of exact value formatting; normalize common Unicode dashes. This trades potential excess masking for improved coverage of recognized labelled lines. It does not solve omitted OCR regions, label/value separation or general OCR failures. Verify against the original combined fixture before extending scope.

@@ -1,33 +1,11 @@
-# Deployment plan
+# Local deployment
 
-Status: proposed, not deployed. Updated 16 December 2026.
+Status: planned; 16 December 2026.
 
-## Local and hosted modes
+Parda's demonstration release runs in a local browser using a Python/Gradio process bound to localhost. No public service, account, or cloud inference is required. GitHub distributes source code and documented setup instructions; it does not host the runtime. Dependencies and model weights may need an initial internet connection.
 
-Use the same Python inference and policy package for a local browser application and a hosted demonstration. Keep the Gradio interface and CSS in `web/`. The local app runs on localhost with local inference after model setup. Actual offline behavior must be verified.
+Keep the interface in `web/` and reuse the core in `parda/`. Provide a reproducible setup and launch procedure after implementation. Test the complete process from a fresh clone on a second laptop, including camera permissions, model availability, image export and short video playback. Verify offline operation after setup, and disable public sharing and unnecessary telemetry.
 
-The hosted app runs the Python package on a separate CPU service. Link to its HTTPS URL from the repository README only after deployment and an external-device test. Hosted processing transmits media to the server; it is not equivalent to local inference. The public landing/demo samples may be open, but uploads and camera tests initially require controlled access and fictional or non-sensitive authorized media. Do not submit real identity documents to the public demo. No permanent uptime is promised.
+Use short-lived local temporary files; test cleanup, input validation and failure behavior. Do not log recognized personal values. Export video without audio and show the limitations of face-only and low-rate document modes.
 
-## Hosting candidates
-
-GitHub Pages serves static files and cannot run the Python backend. Azure for Students is a candidate if account eligibility, credits, region and sufficient CPU/RAM are verified. Render and Hugging Face Spaces are alternatives; free compute availability, sleep policies and account restrictions must be checked before selection. A browser-only ONNX Runtime Web port is a later option for processing media on the user's device without installing Python; it requires a new inference/media compatibility effort. Colab and temporary share URLs are development tools, not persistent production hosting.
-
-## Release checks
-
-- Use HTTPS and verify camera permission, start/stop, and processed-only preview.
-- Disable unnecessary analytics and raw-content logging. Validate media type, decoded size, duration and concurrency; restrict served paths.
-- Use short-lived request files and test cleanup, cancellation and session/file isolation. Gradio cache cleanup is not an access-control guarantee.
-- Prevent raw fallback, verify audio-free video export and explain that detectors can miss regions.
-- Verify dependencies and model weights on the host, record model hashes, select compatible licenses and document costs/limits before provisioning.
-- Publish separate local/hosted privacy notices; verify the live URL and all three modes on a second device.
-
-## References
-
-- GitHub Pages: https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
-- Gradio streaming: https://www.gradio.app/guides/streaming-inputs
-- Gradio file access: https://www.gradio.app/guides/file-access
-- Gradio resource cleanup: https://www.gradio.app/guides/resource-cleanup
-- Azure for Students: https://azure.microsoft.com/en-us/resources/students
-- Render free limitations: https://render.com/docs/free
-- Hugging Face Spaces: https://huggingface.co/docs/hub/en/spaces-overview
-- ONNX Runtime Web: https://onnxruntime.ai/docs/tutorials/web/
+Hosted processing and browser-only inference are deferred. Earlier hosting research is superseded by this local-only release decision.

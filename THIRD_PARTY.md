@@ -17,3 +17,5 @@ Ultralytics has AGPL and commercial licensing options; if selected, review oblig
 ## Initial implementation
 
 The face-only CLI uses OpenCV and NumPy; pytest is used for synthetic unit tests. Candidate package versions are recorded in requirements.txt and pending full verification. YuNet's 2026 May dynamic-input ONNX artifact is downloaded separately from OpenCV Zoo, whose YuNet directory uses the MIT license (see models/README.md). No external weights or sample face photographs are redistributed in the repository.
+
+RapidOCR and ONNX Runtime are added for the OCR feasibility check; model assets are fetched by the dependency during setup rather than redistributed. Confirm exact model provenance and terms before packaging a release. The sample generator creates synthetic text locally.

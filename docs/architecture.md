@@ -1,6 +1,6 @@
 # Architecture and implementation notes
 
-Status: proposed, pending compatibility tests.
+Status: face and OCR image checks verified separately; combined pipeline and partial policy implementation pending integration testing.
 
 ```mermaid
 flowchart TD
@@ -46,4 +46,4 @@ Use a GPU-enabled training environment where available, permitted synthetic card
 
 ## Initial and proposed source layout
 
-`parda/` (initial face detector, raster masking and CLI; future media, PII, policy, audit and UI modules), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). Only the initial face-only modules are implemented; the remaining components are planned.
+`parda/` (face detector, OCR, PII, raster masking, combined pipeline, policy and CLI; future media, audit and UI modules), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). Face detection, OCR, structured PII rules, raster masking, a reusable combined image pipeline and partial policy resolution are implemented. Other components remain planned.

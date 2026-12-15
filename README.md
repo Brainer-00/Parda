@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** M1 in progress. The initial face-only image redaction CLI and masking tests are implemented; actual model inference and Windows performance are pending local verification. Text detection, policies, video and camera support are not yet implemented.
+**Status:** M1 in progress. The initial face-only image redaction CLI and masking tests are implemented; the face-only sample export and three masking tests passed locally. An initial text-only OCR CLI is implemented, pending verification. Policy controls, video and camera support remain planned.
 
 ## Run the initial face-redaction check
 
@@ -22,6 +22,17 @@ python -m parda local/test.jpg outputs/test-redacted.png
 Place an authorized test photograph containing a face in `local/test.jpg`. Review the output locally. The original is not overwritten; output is a new PNG. A zero-face result withholds export in this feasibility check. The model is not bundled. See [model setup](models/README.md). Only faces are covered at this stage; do not rely on the output for actual disclosure protection.
 
 Use only one OpenCV wheel in the environment. If both GUI and headless wheels were installed previously, uninstall both and reinstall the headless version before running the tests.
+
+## Run the initial text-redaction check
+
+```powershell
+python -m pip install -r requirements.txt
+python scripts/make_text_sample.py
+python -m pytest -q
+python -m parda.text_demo local/text-test.png outputs/text-redacted.png
+```
+
+RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns. It does not yet handle split OCR lines, names, addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
 
 ## Proposed scope
 

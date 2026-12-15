@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Video, live camera, web interface, card/plate detection and trained neural self-assessment remain planned.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Dedicated card/plate detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -61,8 +61,8 @@ The new fictional text-only fixture checks six sensitive text categories without
 - Images: detect and mask selected sensitive regions, then export a new image.
 - Recorded video: process frames and export a redacted copy without audio by default.
 - Live camera: show processed frames from a laptop camera. A separate protected audience feed is a later integration; other applications are not intercepted automatically.
-- Detection: faces, identity cards, vehicle plates, phone numbers, CNIC numbers, email addresses, and selected student identifiers. English-language name and address recognition will initially be limited to supported labels and formats.
-- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. The image/video review screen should also permit local region-level corrections before export.
+- Detection: faces, phone numbers, CNIC numbers, email addresses, and selected student identifiers. Dedicated whole-card and plate detection are future work. English-language name and address recognition will initially be limited to supported labels and formats.
+- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. Review the processed output before export. Advanced region-level editing is deferred.
 
 Detection is automatic for enabled categories. A user may intentionally keep a field visible, but changing a setting is not evidence of authorization to disclose someone else's information. Uncertain detections and unsupported formats remain a privacy risk.
 
@@ -77,7 +77,7 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 | [Governance](docs/governance.md) | Disclosure rules, accountability, policy references |
 | [Evaluation plan](docs/evaluation.md) | Experiments, metrics and test cases |
 | [Development plan](docs/development-plan.md) | Implementation milestones and release criteria |
-| [Deployment](docs/deployment.md) | Planned local and hosted web modes, privacy boundaries |
+| [Deployment](docs/deployment.md) | Planned local browser setup and privacy boundaries |
 | [Security](SECURITY.md) | Reporting failures without sharing private data |
 | [Third-party resources](THIRD_PARTY.md) | Candidate dependencies and licensing checks |
 | [Project status](docs/project-status.md) | Current progress and next milestone |
@@ -87,7 +87,7 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 
 ## Development target
 
-The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR is integrated; the small fine-tuned detector remains pending.
+The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR is integrated; a small trained self-assessment MLP is the remaining planned model.
 
 ## Safety and release boundaries
 

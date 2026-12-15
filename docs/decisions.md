@@ -45,3 +45,7 @@ The combined sample missed a phone number although it was recognized in the sepa
 
 ### Targeted OCR recovery
 A low-confidence misrecognition in the mixed fixture was correctly recognized when the text portion was cropped. Use a selective native-resolution line retry without orientation classification for unclassified lines below 0.95 confidence rather than reprocessing the whole image. This bounds additional work and preserves detector coordinates. The threshold is provisional and should be evaluated; orientation failure is a hypothesis, not a confirmed cause. This is rule-based recovery, not the planned trained self-assessment ANN.
+
+## D011 — Labelled identity fields and explicit custom defaults
+
+The native-resolution retry recovered the phone line on the original combined fixture under both public and custom policies. Extend the same OCR classifier to supported same-line English name, student ID and address labels. Avoid broad person or address claims until evaluated. Both public and custom start with all implemented categories concealed; a custom retention override must be requested and confirmed explicitly. Keep the original synthetic regression fixture unchanged and add a separate identity fixture.

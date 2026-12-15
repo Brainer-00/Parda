@@ -25,3 +25,7 @@ Fine-tune a detector for cards and plates using permitted data and synthetic ide
 ## D006 — Static image workflow first (accepted)
 
 Validate coordinate mapping, classification, masking and local performance before extending the pipeline to video and live frames. A virtual camera and advanced multilingual OCR remain optional.
+
+## D007 — Face-only feasibility environment (provisional)
+
+Start with Python 3.12 and one OpenCV headless wheel. Use the dynamic-input YuNet model documented for OpenCV 5.x; retain the model outside Git and record its checksum. Validate native inference on representative hardware before expanding the dependency set. The first CLI withholds output for zero detections and is not a general anonymizer. OCR and user-facing policy behavior will be added after this test.

@@ -86,3 +86,21 @@ def test_crop_retry_is_clipped_to_original_image():
     crop = crop_line(image, points)
     assert crop.shape == (12, 12, 3)
     assert not np.shares_memory(crop, image)
+
+
+@pytest.mark.parametrize(("value", "category"), [
+    ("Name: Demo Student", "name"),
+    ("Father's Name: Sample Guardian", "name"),
+    ("Student ID: DEMO-0001", "student_id"),
+    ("Registration No: DEMO-001", "student_id"),
+    ("Roll Number: DEMO-002", "student_id"),
+    ("Address: House X, Sample Street", "address"),
+    ("Permanent Address: Sample Block", "address"),
+])
+def test_labelled_identity_fields(value, category):
+    assert classify_line(value) == {category}
+
+
+@pytest.mark.parametrize("value", ["Department Name: Computer Science", "Address:", "Purpose: address verification"])
+def test_non_matching_identity_labels(value):
+    assert classify_line(value) == set()

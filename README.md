@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Dedicated card/plate detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Pretrained plate detection, consent-based presenter mode and value-only masking are planned but unverified. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -61,8 +61,8 @@ The new fictional text-only fixture checks six sensitive text categories without
 - Images: detect and mask selected sensitive regions, then export a new image.
 - Recorded video: process frames and export a redacted copy without audio by default.
 - Live camera: show processed frames from a laptop camera. A separate protected audience feed is a later integration; other applications are not intercepted automatically.
-- Detection: faces, phone numbers, CNIC numbers, email addresses, and selected student identifiers. Dedicated whole-card and plate detection are future work. English-language name and address recognition will initially be limited to supported labels and formats.
-- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. Review the processed output before export. Advanced region-level editing is deferred.
+- Detection: faces, phone numbers, CNIC numbers, email addresses, and selected student identifiers. Pretrained plate detection and a consent-based local session face allowlist are planned. Dedicated whole-card detection is future work. English-language name and address recognition will initially be limited to supported labels and formats.
+- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. Preserve non-sensitive field labels when value boundaries can be localized reliably; the current implementation masks entire matching lines. Review the processed output before export. Advanced region-level editing is deferred.
 
 Detection is automatic for enabled categories. A user may intentionally keep a field visible, but changing a setting is not evidence of authorization to disclose someone else's information. Uncertain detections and unsupported formats remain a privacy risk.
 

@@ -25,12 +25,12 @@ Measured combined-sample inference (single observations, excluding initializatio
 A corrective change adds conservative field-label recognition even if OCR corrupts the value, and normalizes common Unicode dashes. Seven regression tests are added. Retest: 25 unit tests passed in 0.25 s, but the public combined sample still missed the phone number. Face, CNIC and email were detected and masked; face inference was 54.1 ms and OCR 2,885.2 ms. The public sample therefore still fails the expected coverage criterion. The subsequent diagnostic is recorded below. Label-assisted recognition alone is insufficient for this fixture.
 
 Next:
-1. Implement bounded short-video processing and processed camera preview.
-2. Train a small self-assessment MLP using actual annotated synthetic redaction outcomes and integrate risk-based governance.
-3. Build the local Gradio interface and session-only audit summary.
-4. Verify setup and all required modes on a second laptop. See the revised development and local deployment plans.
+1. Add value-only redaction for supported labelled fields, preserving labels where safe; regression-test the existing image pipeline.
+2. Evaluate pretrained plate detection and consent-based session face comparison; integrate bounded short-video and processed camera modes.
+3. Train a small self-assessment MLP using actual annotated synthetic redaction outcomes and integrate risk-based governance. Evaluate document mode first.
+4. Build the local Gradio interface and session-only audit summary; verify setup and all supported modes on a second laptop. See the revised development and local deployment plans.
 
-Dedicated card/plate detection, strict whole-card policy, persistent audit history and hosted deployment are deferred. The MLP, media and UI are pending. Licensing and model provenance still require review. No privacy guarantee is established.
+Pretrained plate detection and session face comparison are proposed and not verified. Dedicated whole-card detection, custom object-detector training, strict whole-card policy, persistent audit history and hosted deployment are deferred. The existing text implementation masks entire lines; value-only masking is not implemented yet. The MLP, media and UI are pending. Licensing and model provenance still require review. No privacy guarantee is established.
 
 ### OCR diagnostic and targeted recovery
 The synthetic combined input produced an incorrect phone-line transcription with confidence 0.871; the text-only crop recognized the same phone field with confidence 1.0. The line was detected, so the observed regression is in transcription rather than a missing OCR box or a policy override. Incorrect orientation is plausible but not established. Implemented a provisional retry for unclassified lines below 0.95 confidence: crop the original line region and rerun recognition without the direction classifier, preserving original coordinates. Added three unit tests. Local retest passed: 28 tests in 0.34 s. Both profiles detected all four supported categories; public masked all four, while custom retained phone and masked the other three. Screenshots confirmed the expected results. Public inference: face 53.4 ms, OCR 2,160.8 ms. Custom inference: face 53.4 ms, OCR 2,933.6 ms. The original fixture regression is resolved. A retry can still fail, and the cutoff is a heuristic, not a calibrated privacy guarantee. No broader accuracy claim is made.

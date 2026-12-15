@@ -1,27 +1,31 @@
 # Development plan
 
-## Milestones
+The release targets three technical elements: neural detection, learned self-assessment of disclosure risk, and policy-driven governance. Image, recorded video, live camera and a web interface are required. The hosted demonstration must have a verified HTTPS link in the README. Hosted and local processing have different privacy boundaries.
 
-| Milestone | Exit criterion | Indicative hands-on effort |
-| --- | --- | ---: |
-| M0: foundations | Repository, reviewed requirements, policy example, license checklist | 1–2 h |
-| M1: image feasibility | YuNet + neural OCR on a consumer CPU, one synthetic card, opaque image export, measured latency | 3–5 h |
-| M2: policy and media | Category overrides, tests, short video output, processed live preview | 5–8 h |
-| M3: custom detector | Permitted dataset, custom detector training notebook, held-out evaluation, local inference | 5–10 h |
-| M4: integration | Review workflow, audit summaries, UI, failure tests and results | 5–8 h |
-| M5: release | Reproducible setup, attribution, sample assets, documentation and release review | 2–4 h |
+| Milestone | Exit criterion |
+| --- | --- |
+| M0: foundations | Requirements, policy examples and license checklist. Complete. |
+| M1: image feasibility | Local face and OCR inference, opaque image export, measured latency. Initial fixtures passed. |
+| M2: policy and media | Verified category overrides, short audio-free video output, processed live preview. Image controls passed; media pending. |
+| M3: custom neural models | Card/plate detector and small disclosure-risk MLP trained on permitted data; reproducible notebooks, held-out results and local inference. Pending. |
+| M4: web and governance | Local browser UI for image/video/camera, review and manual masks, risk-based decisions, audit summaries, failure tests and responsive controls. Pending. |
+| M5: release | Reproducible local setup, license review, CI, hosted HTTPS demo, documented privacy boundaries, measured evaluation and verified link. Pending. |
 
-These are planning estimates, not a commitment. Total 21–37 hours excluding unattended training, downloads or extensive debugging. Dataset and live OCR performance are the main uncertainties. If they become blockers, deliver a reliable image workflow and a lower-rate protected camera preview before adding advanced integration.
+## Immediate sequence
 
-## First implementation task
+Implement recorded video before camera. Process every exported frame in the full-category mode; do not reuse stale text masks on newly captured frames. Start with bounded short clips and visible progress. For full-category live mode, process fresh frames at a measured lower rate, withhold failed frames, and never fall back to raw output.
 
-Run a small local Python feasibility script with a compatible local camera and a clearly fictional card. Measure face inference and OCR latency separately, verify coordinates and opaque masking, and confirm the process works without uploading frames. Use the findings to choose Python/package versions and whether optimization is necessary. Avoid building the final dashboard until the core pipeline is proven.
+Add the browser interface in `web/` after the media adapters work; keep model and policy logic in `parda/`, tests and synthetic fixtures in `tests/`, training notebooks in `training/`, and deployment configuration in `deploy/`. Move fixture generators only with their callers and documentation. Preserve the working Python baseline.
+
+Train and evaluate the card/plate detector and the self-assessment MLP before release. The MLP predicts incomplete required redaction from runtime-available features; labels come from actual pipeline outcomes against annotated regions. Compare to a confidence-rule baseline and measure false-safe decisions. Integrate conservative masking or withheld output via the governance engine. A rule-based OCR retry alone is not the learned model.
+
+See [deployment](deployment.md) for hosting options. No release is complete until the required modes, safety boundaries and model results are tested. The scope does not imply universal detection or production-grade anonymization.
 
 ## Contribution workstreams
 
 - Product: requirements, workflows and disclosure controls.
-- Models: dataset provenance, architecture, training, evaluation and failure analysis.
-- Engineering: media pipeline, interface, local performance and reproducible setup.
-- Governance: policy presets, privacy notice, risk register and audit evidence.
+- Models: dataset provenance, training, held-out evaluation and failure analysis.
+- Engineering: media, browser interface, deployment and reproducible setup.
+- Governance: policy rules, risk actions, privacy notices and audit evidence.
 
-Contributors should record actual changes and review decisions. Workstreams are not assigned roles.
+Record actual contributions, measured results and review decisions. Keep personal development details out of the public repository.

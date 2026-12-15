@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .redaction import Region
 
-SUPPORTED = frozenset({"face", "cnic", "phone", "email"})
+SUPPORTED = frozenset({"face", "cnic", "phone", "email", "name", "student_id", "address"})
 
 
 @dataclass(frozen=True)

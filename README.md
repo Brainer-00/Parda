@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** M1 in progress. The initial face-only image redaction CLI and masking tests are implemented; the face-only sample export and three masking tests passed locally. An initial text-only OCR CLI is implemented, pending verification. Policy controls, video and camera support remain planned.
+**Status:** M1 image feasibility passed on separate face and synthetic OCR samples. A combined image pipeline and category-level policy controls are implemented, pending integration testing. Video, live camera, card/plate detection and self-assessment remain planned.
 
 ## Run the initial face-redaction check
 
@@ -34,6 +34,17 @@ python -m parda.text_demo local/text-test.png outputs/text-redacted.png
 
 RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns. It does not yet handle split OCR lines, names, addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
 
+## Combined image and disclosure controls
+
+```powershell
+python scripts/make_combined_sample.py
+python -m pytest -q
+python -m parda.image_demo local/combined-test.png outputs/combined-public.png
+python -m parda.image_demo local/combined-test.png outputs/combined-custom.png --profile custom --retain phone --confirm-retain
+```
+
+The first command uses the two existing local sample images. Public mode masks all four supported categories (face, CNIC, phone and email); custom mode permits explicit, confirmed retention of selected categories. A retained category can still be covered by another selected overlapping mask. Detected and selected counts are printed without recognized values. A zero-selected-detection result withholds export in this CLI. Strict whole-card mode is unavailable until the card detector is implemented. Review both outputs locally.
+
 ## Proposed scope
 
 - Images: detect and mask selected sensitive regions, then export a new image.
@@ -60,11 +71,11 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 | [Project status](docs/project-status.md) | Current progress and next milestone |
 | [Decisions](docs/decisions.md) | Architecture decisions and rationale |
 | [Contributing](CONTRIBUTING.md) | Development and review conventions |
-| [Example policy](config/policies.json) | Proposed policy data, not executable logic |
+| [Example policy](config/policies.json) | Policy data; only public/custom and four categories are implemented |
 
 ## Development target
 
-The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR and a small fine-tuned detector remain pending.
+The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR is integrated; the small fine-tuned detector remains pending.
 
 ## Safety and release boundaries
 

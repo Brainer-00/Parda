@@ -44,6 +44,6 @@ Start with synchronous frame processing at reduced resolution and no raw-frame f
 
 Use a GPU-enabled training environment where available, permitted synthetic card images and a suitably licensed plate dataset. Split by source/template before augmentation to reduce leakage. Export weights to a CPU-friendly format after comparing native and ONNX inference. Benchmark the baseline on representative CPU hardware before adding OpenVINO or multiple models. Use fictional cards that are clearly labelled as samples, not scans of real IDs.
 
-## Proposed source layout after implementation
+## Initial and proposed source layout
 
-`src/parda/` (media, detectors, PII, policy, redaction, audit, UI), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). No empty application modules are included in the initial package to avoid implying implementation exists.
+`parda/` (initial face detector, raster masking and CLI; future media, PII, policy, audit and UI modules), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). Only the initial face-only modules are implemented; the remaining components are planned.

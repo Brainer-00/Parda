@@ -41,3 +41,7 @@ Run face detection and OCR independently on the original image, resolve category
 ## D010 — Label-assisted recognition (provisional)
 
 The combined sample missed a phone number although it was recognized in the separate text fixture. Add anchored sensitive-field labels as conservative cues independent of exact value formatting; normalize common Unicode dashes. This trades potential excess masking for improved coverage of recognized labelled lines. It does not solve omitted OCR regions, label/value separation or general OCR failures. Verify against the original combined fixture before extending scope.
+
+
+### Targeted OCR recovery
+A low-confidence misrecognition in the mixed fixture was correctly recognized when the text portion was cropped. Use a selective native-resolution line retry without orientation classification for unclassified lines below 0.95 confidence rather than reprocessing the whole image. This bounds additional work and preserves detector coordinates. The threshold is provisional and should be evaluated; orientation failure is a hypothesis, not a confirmed cause. This is rule-based recovery, not the planned trained self-assessment ANN.

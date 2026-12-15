@@ -52,3 +52,37 @@ def test_label_without_value_does_not_imply_detection():
 
 def test_unlabelled_ordinary_text_is_not_a_phone_field():
     assert classify_line("Purpose: phone registration tutorial") == set()
+
+
+def test_low_confidence_line_retried_at_original_coordinates():
+    from parda.text import regions_from_ocr
+    points = np.array([[10, 20], [90, 20], [90, 40], [10, 40]])
+    result = SimpleNamespace(boxes=np.array([points]),
+                             txts=["0000000-0000:0000d"], scores=[0.871])
+    calls = []
+    def retry(box):
+        calls.append(box)
+        return [("Phone:0300-0000000", 0.99)]
+    region, = regions_from_ocr(result, retry)
+    assert region.category == "phone"
+    assert (region.x, region.y, region.width, region.height) == (10, 20, 80, 20)
+    assert region.confidence == 0.99
+    assert len(calls) == 1
+    assert np.array_equal(calls[0], points)
+
+
+def test_clear_non_sensitive_line_not_retried():
+    result = SimpleNamespace(boxes=np.array([[[10, 20], [90, 20], [90, 40], [10, 40]]]),
+                             txts=["Department: Computer Science"], scores=[0.999])
+    def unexpected_retry(box):
+        pytest.fail("High confidence line should not be retried")
+    assert regions_from_ocr(result, unexpected_retry) == []
+
+
+def test_crop_retry_is_clipped_to_original_image():
+    from parda.text import crop_line
+    image = np.zeros((30, 40, 3), dtype=np.uint8)
+    points = np.array([[0, 0], [10, 0], [10, 10], [0, 10]])
+    crop = crop_line(image, points)
+    assert crop.shape == (12, 12, 3)
+    assert not np.shares_memory(crop, image)

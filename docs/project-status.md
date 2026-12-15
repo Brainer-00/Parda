@@ -31,3 +31,6 @@ Next:
 4. Add labelled name, student ID and address recognition, then extend media processing. Full OCR at the observed latency is unsuitable for continuous high-frame-rate scanning.
 
 Card/plate detection, strict whole-card policy, persistent audit history, UI, custom neural training and neural self-assessment remain pending. Model and project licensing still require release review. No privacy guarantee is established.
+
+### OCR diagnostic and targeted recovery
+The synthetic combined input produced an incorrect phone-line transcription with confidence 0.871; the text-only crop recognized the same phone field with confidence 1.0. The line was detected, so the observed regression is in transcription rather than a missing OCR box or a policy override. Incorrect orientation is plausible but not established. Implemented a provisional retry for unclassified lines below 0.95 confidence: crop the original line region and rerun recognition without the direction classifier, preserving original coordinates. Added three unit tests. Pending local verification on the combined fixture; expected suite count is 28. A retry can still fail, and the cutoff is a heuristic, not a calibrated privacy guarantee. No broader accuracy claim is made.

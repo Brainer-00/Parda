@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address recognition implemented pending verification. Video, live camera, card/plate detection and neural self-assessment remain planned.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Video, live camera, web interface, card/plate detection and trained neural self-assessment remain planned.
 
 ## Run the initial face-redaction check
 
@@ -32,7 +32,7 @@ python -m pytest -q
 python -m parda.text_demo local/text-test.png outputs/text-redacted.png
 ```
 
-RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns, including recognized sensitive field labels when the value is imperfectly recognized. Labelled English names, student IDs and addresses are also implemented pending verification. The text-only check does not handle split OCR lines, arbitrary names and addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
+RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns, including recognized sensitive field labels when the value is imperfectly recognized. Labelled English names, student IDs and addresses are also verified on a fictional sample. The text-only check does not handle split OCR lines, arbitrary names and addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
 
 ## Combined image and disclosure controls
 
@@ -54,7 +54,7 @@ python -m parda.image_demo local/identity-test.png outputs/identity-public.png
 python -m parda.image_demo local/identity-test.png outputs/identity-custom.png --profile custom --retain name --retain student_id --confirm-retain
 ```
 
-The new fictional text-only fixture checks six sensitive text categories without replacing the original combined regression image. Names, student IDs and addresses are recognized through supported English labels on the same OCR line. General entity recognition, split labels and values, multi-line addresses and unsupported layouts are not covered. Inspect both outputs; these features remain pending local verification.
+The new fictional text-only fixture checks six sensitive text categories without replacing the original combined regression image. Names, student IDs and addresses are recognized through supported English labels on the same OCR line. General entity recognition, split labels and values, multi-line addresses and unsupported layouts are not covered. Inspect both outputs; the six fields passed the initial local sample check.
 
 ## Proposed scope
 
@@ -77,6 +77,7 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 | [Governance](docs/governance.md) | Disclosure rules, accountability, policy references |
 | [Evaluation plan](docs/evaluation.md) | Experiments, metrics and test cases |
 | [Development plan](docs/development-plan.md) | Implementation milestones and release criteria |
+| [Deployment](docs/deployment.md) | Planned local and hosted web modes, privacy boundaries |
 | [Security](SECURITY.md) | Reporting failures without sharing private data |
 | [Third-party resources](THIRD_PARTY.md) | Candidate dependencies and licensing checks |
 | [Project status](docs/project-status.md) | Current progress and next milestone |

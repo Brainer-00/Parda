@@ -1,6 +1,6 @@
 # Architecture and implementation notes
 
-Status: face and OCR image checks verified separately; combined pipeline and partial policy implementation pending integration testing.
+Status: combined face and structured OCR redaction verified on the original fictional fixture. Expanded labelled identity fields are implemented, pending verification.
 
 ```mermaid
 flowchart TD
@@ -25,7 +25,7 @@ flowchart TD
 | Face detection | OpenCV YuNet ONNX | Face bounding boxes; no recognition |
 | Object detector | Lightweight YOLO nano model | Fine-tuned card/plate regions; confirm license before choosing implementation |
 | OCR | RapidOCR with ONNX Runtime | Text, coordinates and recognition confidence |
-| PII rules | Python regex and label context | Normalize and classify structured identifiers; limited name/address fields |
+| PII rules | Python regex and label context | Normalize and classify structured identifiers and supported same-line English name, student ID and address fields |
 | Policy engine | Python and validated JSON | Resolve category actions, overrides, mask modes and strict precedence |
 | Interface | Gradio, local only | Policy controls, processed preview, export and summary |
 | Audit | SQLite or JSONL | Minimal local event summaries; no OCR content |
@@ -33,6 +33,8 @@ flowchart TD
 Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line.
 
 ## Policy resolution
+
+Public and custom policies start with all seven implemented categories concealed. Retention requires an explicit confirmed custom override. Strict whole-card behavior is not implemented yet.
 
 Strict whole-card masking takes precedence over field-level retention. In a custom selective-card policy, a card detection can trigger OCR and field masking rather than blanket masking. A field-specific retain rule does not automatically reveal other fields. An enabled overlapping mask wins over a retained region. Warn when selective masking cannot confidently resolve the card; use whole-card masking or a withheld output for known processing uncertainty. Undetected objects remain possible.
 

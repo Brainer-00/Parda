@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** M1 image feasibility passed on separate face and synthetic OCR samples. A combined image pipeline and category-level policy controls are implemented, pending integration testing. Video, live camera, card/plate detection and self-assessment remain planned.
+**Status:** M1 image feasibility passed on separate face and synthetic OCR samples. A combined image pipeline and category-level policy controls are implemented; integration testing revealed a missed phone number. Label-assisted recognition is being evaluated. Video, live camera, card/plate detection and self-assessment remain planned.
 
 ## Run the initial face-redaction check
 
@@ -32,7 +32,7 @@ python -m pytest -q
 python -m parda.text_demo local/text-test.png outputs/text-redacted.png
 ```
 
-RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns. It does not yet handle split OCR lines, names, addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
+RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns, including recognized sensitive field labels when the value is imperfectly recognized. It does not yet handle split OCR lines, names, addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
 
 ## Combined image and disclosure controls
 
@@ -43,7 +43,7 @@ python -m parda.image_demo local/combined-test.png outputs/combined-public.png
 python -m parda.image_demo local/combined-test.png outputs/combined-custom.png --profile custom --retain phone --confirm-retain
 ```
 
-The first command uses the two existing local sample images. Public mode masks all four supported categories (face, CNIC, phone and email); custom mode permits explicit, confirmed retention of selected categories. A retained category can still be covered by another selected overlapping mask. Detected and selected counts are printed without recognized values. A zero-selected-detection result withholds export in this CLI. Strict whole-card mode is unavailable until the card detector is implemented. Review both outputs locally.
+The first command uses the two existing local sample images. Public mode masks all four supported categories (face, CNIC, phone and email); custom mode permits explicit, confirmed retention of selected categories. A retained category can still be covered by another selected overlapping mask. Detected and selected counts are printed without recognized values. A zero-selected-detection result withholds export in this CLI. Strict whole-card mode is unavailable until the card detector is implemented. Review both outputs locally. The initial combined test missed the phone number in both profiles; see [project status](docs/project-status.md) for the regression and verification procedure.
 
 ## Proposed scope
 

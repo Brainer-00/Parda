@@ -2,7 +2,7 @@
 
 Version 0.1 · Design-stage draft · 8 December 2026
 
-This notice describes the intended behavior of Parda, a local visual redaction project. The application has not yet been implemented or audited. This notice must be reviewed against actual behavior before any release or use with personal data.
+This notice describes the intended behavior of Parda, a local visual redaction project. Initial image redaction and category controls are implemented and tested on fictional fixtures. Media and web support are not yet implemented. The application has not undergone a privacy audit. This notice must be reviewed against actual behavior before any release or use with personal data.
 
 ## What Parda processes
 
@@ -10,7 +10,7 @@ Parda is designed to process visual content selected by the operator: photograph
 
 ## Where processing occurs
 
-The intended runtime is local on the operator's device. No cloud inference, external analytics or telemetry is planned. Installing dependencies or downloading weights may require an internet connection. Training in a separate environment will use only permitted, non-sensitive training material; personal media must not be uploaded there. Any future hosted version requires a separate privacy review and updated notice.
+The intended runtime is local on the operator's device. No cloud inference, external analytics or telemetry is planned. Installing dependencies or downloading weights may require an internet connection. Training in a separate environment will use only permitted, non-sensitive training material; personal media must not be uploaded there. A hosted demonstration is planned separately from local mode. It would transmit media to a remote processing host and may create temporary files and service logs. It must have a distinct notice, access controls, retention and cleanup tests, and restrictions to fictional or non-sensitive authorized demo media before launch. See [deployment notes](docs/deployment.md). No hosted processing is available yet.
 
 ## Retention and disclosure
 

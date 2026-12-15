@@ -4,7 +4,24 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Planning / pre-implementation. No working application, trained weights or measured results are included in this initial repository.
+**Status:** M1 in progress. The initial face-only image redaction CLI and masking tests are implemented; actual model inference and Windows performance are pending local verification. Text detection, policies, video and camera support are not yet implemented.
+
+## Run the initial face-redaction check
+
+From the repository root in an active Python 3.12 environment:
+
+```powershell
+python -m pip install -r requirements.txt
+New-Item -ItemType Directory -Force models, local, outputs
+Invoke-WebRequest -Uri "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx" -OutFile "models/face_detection_yunet_2026may.onnx"
+$env:OPENCV_FORCE_DNN_ENGINE = "4"
+python -m pytest -q
+python -m parda local/test.jpg outputs/test-redacted.png
+```
+
+Place an authorized test photograph containing a face in `local/test.jpg`. Review the output locally. The original is not overwritten; output is a new PNG. A zero-face result withholds export in this feasibility check. The model is not bundled. See [model setup](models/README.md). Only faces are covered at this stage; do not rely on the output for actual disclosure protection.
+
+Use only one OpenCV wheel in the environment. If both GUI and headless wheels were installed previously, uninstall both and reinstall the headless version before running the tests.
 
 ## Proposed scope
 
@@ -36,7 +53,7 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 
 ## Development target
 
-The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. Python, OpenCV, YuNet, a lightweight OCR model and a small fine-tuned detector are candidates, not installed dependencies.
+The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR and a small fine-tuned detector remain pending.
 
 ## Safety and release boundaries
 

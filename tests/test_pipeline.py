@@ -65,3 +65,20 @@ def test_detector_exception_is_not_swallowed():
 def test_custom_policy_loads_confirmed_override():
     policy = load_policy("custom", ["phone"], True)
     assert policy.retain == frozenset({"phone"})
+
+
+def test_custom_defaults_to_conceal_all():
+    assert load_policy("custom", [], False).retain == frozenset()
+
+
+def test_name_and_id_retention_is_independent_of_address():
+    policy = load_policy("custom", ["name", "student_id"], True)
+    regions = [Region(c, 10, 10, 20, 20, .9) for c in ["name", "student_id", "address"]]
+    assert [r.category for r in policy.selected(regions)] == ["address"]
+
+
+def test_public_masks_all_supported_categories():
+    from parda.policy import SUPPORTED
+    policy = load_policy("public", [], False)
+    regions = [Region(c, 10, 10, 20, 20, .9) for c in sorted(SUPPORTED)]
+    assert policy.selected(regions) == regions

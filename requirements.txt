@@ -1,5 +1,7 @@
-# Initial face-detection milestone; OCR integration follows.
+# M1 face and OCR feasibility dependencies.
 # Keep one OpenCV wheel only (RapidOCR also uses headless).
 opencv-python-headless==5.1.0.95
 numpy==2.5.5
 pytest==9.2.0
+rapidocr==3.10.1
+onnxruntime==1.32.0

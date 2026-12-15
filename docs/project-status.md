@@ -1,24 +1,24 @@
 # Project status
 
-Updated: 8 December 2026
+Updated: 16 December 2026
 
-## Current stage: M0 — foundations
+## Current stage: M1 — image feasibility (in progress)
 
-The public repository contains project requirements, architecture, privacy and governance drafts, example policy data and evaluation plans. No application code, working model integration, trained weights or measured results are available yet. The project license remains undecided.
+The repository contains the first face-only CLI, separate YuNet detector and opaque raster masking module, three synthetic masking tests, dependency manifest and model setup instructions. Python 3.12, OpenCV 5.1 and CPU ONNX Runtime imports were verified in a Windows development environment before code integration. Two OpenCV wheel variants were installed; the environment must be cleaned to use only the headless variant. The tests and neural model have not yet been run against this implementation.
 
-## Next milestone: M1 — image feasibility
+## Next verification
 
-1. Establish a reproducible Python environment and verify candidate model/dependency licenses.
-2. Load YuNet and a lightweight neural OCR engine locally.
-3. Process a synthetic image containing a face and fictional structured text.
-4. Map detected regions to original coordinates and render an opaque raster mask.
-5. Record separate detector latency, output correctness, misses and environment details without saving sensitive input or recognized values.
+1. Reconcile OpenCV installations and run `python -m pytest -q`.
+2. Download the dynamic-input YuNet ONNX model from OpenCV Zoo; record its SHA-256.
+3. Run the CLI on an authorized face photograph. Check the opaque mask visually and record detection latency and any missed faces.
+4. Integrate neural OCR with synthetic structured text and measure latency separately.
+5. Implement and test sensitive text classification and policy-controlled masking.
 
-M1 is complete only when a reproducible test, dependency versions and actual results are documented. A camera benchmark may follow once static image processing works. No dashboard or external streaming integration is required for this milestone.
+M1 remains incomplete until the model runs and results are documented. No OCR, video, camera, policy engine, trained custom detector or self-assessment ANN is implemented. A self-assessment model remains a later extension after the baseline is functional.
 
 ## Open decisions
 
-- OCR package/version and CPU inference performance.
+- OCR version and CPU inference performance.
 - Detector training implementation, dataset permissions and project license.
-- Exact supported text formats and quality thresholds, based on experiments.
+- Exact supported text formats and quality thresholds.
 - Private security reporting route before distribution of a runnable release.

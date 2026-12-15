@@ -33,3 +33,22 @@ def test_polygon_coordinates():
 
 def test_empty_ocr_result():
     assert regions_from_ocr(SimpleNamespace(boxes=None, txts=None, scores=None)) == []
+
+
+@pytest.mark.parametrize(("value", "category"), [
+    ("Phone: O3OO-OOOOOOO", "phone"),
+    ("Mobile No: 03OO—OOOOOOO", "phone"),
+    ("CNIC: OOOOO-OOOOOOO-O", "cnic"),
+    ("Email: demo (at) example", "email"),
+    ("0300–0000000", "phone"),
+])
+def test_ocr_corrupted_labelled_fields(value, category):
+    assert category in classify_line(value)
+
+
+def test_label_without_value_does_not_imply_detection():
+    assert classify_line("Phone:") == set()
+
+
+def test_unlabelled_ordinary_text_is_not_a_phone_field():
+    assert classify_line("Purpose: phone registration tutorial") == set()

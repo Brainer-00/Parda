@@ -22,12 +22,12 @@ Measured combined-sample inference (single observations, excluding initializatio
 - Custom: face 51.1 ms; OCR 2,199.4 ms.
 - OpenCV emitted a graph-engine target warning but completed inference.
 
-A corrective change adds conservative field-label recognition even if OCR corrupts the value, and normalizes common Unicode dashes. Seven regression tests are added. The change is pending local verification; it cannot recover text omitted entirely by OCR.
+A corrective change adds conservative field-label recognition even if OCR corrupts the value, and normalizes common Unicode dashes. Seven regression tests are added. Retest: 25 unit tests passed in 0.25 s, but the public combined sample still missed the phone number. Face, CNIC and email were detected and masked; face inference was 54.1 ms and OCR 2,885.2 ms. The public sample therefore still fails the expected coverage criterion. The underlying OCR output has not yet been inspected. Label-assisted recognition alone is insufficient for this fixture.
 
 Next:
-1. Run the expanded suite (25 tests expected) and repeat both combined runs with new output paths.
-2. Verify the phone is detected in both runs, selected for masking only in public, and visually concealed in public.
-3. If the miss persists, inspect OCR output on the synthetic fixture only and evaluate targeted preprocessing or a second recognition pass.
+1. Inspect the neural OCR lines and confidence scores on the combined synthetic fixture and its text-only crop. Do not log OCR values from real media.
+2. Identify whether the miss comes from detection, transcription, split lines, or classification; implement the smallest general corrective change and add a regression check.
+3. Verify the phone is detected in both policy runs, selected for masking only in public, and visually concealed in public. Use new output paths.
 4. Add labelled name, student ID and address recognition, then extend media processing. Full OCR at the observed latency is unsuitable for continuous high-frame-rate scanning.
 
 Card/plate detection, strict whole-card policy, persistent audit history, UI, custom neural training and neural self-assessment remain pending. Model and project licensing still require release review. No privacy guarantee is established.

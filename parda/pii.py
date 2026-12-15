@@ -16,6 +16,9 @@ FIELD_LABELS = {
     "phone": re.compile(r"^\s*(?:phone(?:\s*(?:no\.?|number))?|mobile(?:\s*(?:no\.?|number))?|contact\s*(?:no\.?|number)|tel\.?)\s*[:：]\s*\S", re.I),
     "cnic": re.compile(r"^\s*(?:cnic(?:\s*(?:no\.?|number))?)\s*[:：]\s*\S", re.I),
     "email": re.compile(r"^\s*e[\s-]?mail(?:\s+address)?\s*[:：]\s*\S", re.I),
+    "name": re.compile(r"^\s*(?:(?:full|student|father\'?s?|guardian|applicant)\s+name|name)\s*[:：]\s*\S", re.I),
+    "student_id": re.compile(r"^\s*(?:student\s+(?:id|number|no\.?)|(?:registration|roll|enrolment|enrollment)\s*(?:id|no\.?|number))\s*[:：]\s*\S", re.I),
+    "address": re.compile(r"^\s*(?:(?:residential|home|permanent|postal|mailing|current)\s+address|address)\s*[:：]\s*\S", re.I),
 }
 
 

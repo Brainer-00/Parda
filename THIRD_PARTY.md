@@ -13,3 +13,7 @@ The following are candidates, not bundled dependencies. Before adoption record t
 | Gradio | Local interface | https://github.com/gradio-app/gradio |
 
 Ultralytics has AGPL and commercial licensing options; if selected, review obligations for the intended distribution and choose a compatible project license. No final repository license is selected at this stage. No external source code, model weights, or datasets are included in this starter.
+
+## Initial implementation
+
+The face-only CLI uses OpenCV and NumPy; pytest is used for synthetic unit tests. Candidate package versions are recorded in requirements.txt and pending full verification. YuNet's 2026 May dynamic-input ONNX artifact is downloaded separately from OpenCV Zoo, whose YuNet directory uses the MIT license (see models/README.md). No external weights or sample face photographs are redistributed in the repository.

@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
-  "status": "proposed_not_implemented",
+  "status": "partially_implemented",
+  "implemented_categories": ["face", "cnic", "phone", "email"],
+  "implemented_profiles": ["public", "custom"],
   "default_profile": "public",
   "categories": ["face", "license_plate", "name", "student_id", "cnic", "phone", "email", "address"],
   "profiles": {

@@ -15,12 +15,19 @@ These are feasibility observations, not estimates of general detection accuracy.
 
 ## M2 — combined policy and media processing (in progress)
 
-The combined image CLI, reusable pipeline and public/custom policy resolution are implemented. Seven additional synthetic tests cover combined masking, retention, overlapping masks, explicit confirmation and failure propagation. The combined inference and new tests are pending verification.
+The combined image CLI, reusable pipeline and public/custom policy resolution are implemented. Seven additional synthetic tests cover combined masking, retention, overlapping masks, explicit confirmation and failure propagation. The expanded suite passed locally: 18 tests in 0.52 s. Combined inference detected one face, one CNIC and one email in each run, but missed the phone number under both public and custom policies. The public output therefore failed the expected coverage criterion. The visible phone in the custom output is not evidence of successful retention in actual inference. No exact cause is established yet.
+
+Measured combined-sample inference (single observations, excluding initialization):
+- Public: face 267.1 ms; OCR 3,084.2 ms.
+- Custom: face 51.1 ms; OCR 2,199.4 ms.
+- OpenCV emitted a graph-engine target warning but completed inference.
+
+A corrective change adds conservative field-label recognition even if OCR corrupts the value, and normalizes common Unicode dashes. Seven regression tests are added. The change is pending local verification; it cannot recover text omitted entirely by OCR.
 
 Next:
-1. Generate the combined fixture from the two existing local sample files.
-2. Run the expanded suite (18 tests expected), then compare public and confirmed custom outputs; verify that retaining phone does not affect face, CNIC or email masking.
-3. Record measured per-model latency and visual checks; add labelled name, student ID and address recognition.
-4. Extend the same pipeline to video and local live preview. Full OCR at the observed latency is unsuitable for continuous high-frame-rate scanning; evaluate safer lower-rate document mode before optimization.
+1. Run the expanded suite (25 tests expected) and repeat both combined runs with new output paths.
+2. Verify the phone is detected in both runs, selected for masking only in public, and visually concealed in public.
+3. If the miss persists, inspect OCR output on the synthetic fixture only and evaluate targeted preprocessing or a second recognition pass.
+4. Add labelled name, student ID and address recognition, then extend media processing. Full OCR at the observed latency is unsuitable for continuous high-frame-rate scanning.
 
 Card/plate detection, strict whole-card policy, persistent audit history, UI, custom neural training and neural self-assessment remain pending. Model and project licensing still require release review. No privacy guarantee is established.

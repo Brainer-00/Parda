@@ -2,24 +2,25 @@
 
 Updated: 16 December 2026
 
-## Current stage: M1 — image feasibility (in progress)
+## M1 — image feasibility
 
-The face-only CLI, YuNet detector and opaque raster masking module passed an initial local image check. Three automated masking tests passed in 0.30 seconds; dependency reconciliation returned no broken requirements. A missing input file was rejected without an export. An authorized sample face photograph was subsequently masked and exported; visual inspection confirmed the face was covered in this sample. No inference latency or general accuracy results have been recorded.
+Initial local verification passed:
+- Dependency reconciliation: no broken requirements.
+- Face-only sample: YuNet detected and masked the visible face; PNG export was successful. Missing input was rejected. Face latency and weight checksum are not yet recorded.
+- OCR-only fictional sample: CNIC, phone and email each detected once; all three lines visibly masked. The heading, department and purpose remained visible.
+- OCR inference latency: 2,011.0 ms, excluding model initialization (one sample, not a benchmark).
+- Unit tests: 11 passed in 0.19 s, as reported from the local Windows environment.
 
-The next implementation adds RapidOCR, structured PII recognizers (CNIC, Pakistani mobile numbers, email), a separate text-only CLI, a fictional sample generator and eight additional tests. The code is committed but the OCR runtime and new tests have not yet been verified locally.
+These are feasibility observations, not estimates of general detection accuracy.
 
-## Next verification
+## M2 — combined policy and media processing (in progress)
 
-1. Run the expanded unit tests and generate the fictional text image.
-2. Initialize RapidOCR, run the text-only CLI and inspect output. Record per-category counts, OCR latency and missed fields.
-3. Record YuNet model checksum and inference latency separately.
-4. Combine detection modes, implement category-specific policies and verify masking precedence.
+The combined image CLI, reusable pipeline and public/custom policy resolution are implemented. Seven additional synthetic tests cover combined masking, retention, overlapping masks, explicit confirmation and failure propagation. The combined inference and new tests are pending verification.
 
-M1 remains in progress. Names, addresses, student IDs, video, camera support, custom detection and self-assessment remain pending. No privacy guarantee is established by the single successful sample.
+Next:
+1. Generate the combined fixture from the two existing local sample files.
+2. Run the expanded suite (18 tests expected), then compare public and confirmed custom outputs; verify that retaining phone does not affect face, CNIC or email masking.
+3. Record measured per-model latency and visual checks; add labelled name, student ID and address recognition.
+4. Extend the same pipeline to video and local live preview. Full OCR at the observed latency is unsuitable for continuous high-frame-rate scanning; evaluate safer lower-rate document mode before optimization.
 
-## Open decisions
-
-- OCR version and CPU inference performance.
-- Detector training implementation, dataset permissions and project license.
-- Exact supported text formats and quality thresholds.
-- Private security reporting route before distribution of a runnable release.
+Card/plate detection, strict whole-card policy, persistent audit history, UI, custom neural training and neural self-assessment remain pending. Model and project licensing still require release review. No privacy guarantee is established.

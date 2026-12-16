@@ -76,7 +76,14 @@ def image_workspace(common):
     def process(rgb, use_ann, *selected):
         yield None, None, IDLE, "Processing…", gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
         def job(emit):
-            result, decision, allowed = image_job(rgb, selected, use_ann, stage=emit)
+            captions = {"Preparing image": "Checking input and redaction settings",
+                        "Loading detectors": "Initializing neural models",
+                        "Detecting faces": "Locating faces and portraits",
+                        "Reading document text": "Recognizing sensitive fields",
+                        "Applying redaction masks": "Concealing selected regions",
+                        "Assessing disclosure risk": "Evaluating ANN and governance rules"}
+            result, decision, allowed = image_job(rgb, selected, use_ann,
+                                                 stage=lambda name: emit(name, captions.get(name, "")))
             path = None
             if allowed:
                 emit("Preparing download", "Encoding redacted PNG")
@@ -146,7 +153,12 @@ def video_workspace(common):
                 if done == 1 or done == total or now-last >= .35:
                     emit("Redacting video",f"Frame {done:,} of {total:,}",done/total)
                     last = now
-            summary, temporal = video_job(path,dest,model,track,continuous,update,stage=emit)
+            captions = {"Loading detectors": "Initializing face and plate models",
+                        "Redacting video": "Processing each frame",
+                        "Verifying video": "Checking the complete encoded clip",
+                        "Preparing download": "Publishing verified file structure"}
+            summary, temporal = video_job(path,dest,model,track,continuous,update,
+                                           stage=lambda name: emit(name,captions.get(name,"")))
             return dest, summary, temporal
         try:
             for kind,payload in stream_job(job):
@@ -168,7 +180,8 @@ def video_workspace(common):
     run.click(process,[source,detector,stabilize,review],outputs,show_progress="hidden",**common)
     def clear_result():
         return None,None,IDLE,"Ready",gr.Column(visible=False),"",gr.Button(interactive=True)
-    for control in [source,detector,stabilize,review]:
+    source.change(clear_result,None,outputs,show_progress="hidden",**common)
+    for control in [detector,stabilize,review]:
         control.input(clear_result,None,outputs,show_progress="hidden",**common)
     reset.click(lambda: (None,*clear_result(),"RT-DETR",True,True),
                 None,[source,*outputs,detector,stabilize,review],**common)

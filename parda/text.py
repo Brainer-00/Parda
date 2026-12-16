@@ -18,10 +18,12 @@ class OCRDiagnostics:
     min_confidence: float = 0.0
     min_relative_height: float = 0.0
     retries: int = 0
+    unresolved: int = 0
 
 
 def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | None = None,
-                     diagnostics: OCRDiagnostics | None = None) -> list[Region]:
+                     diagnostics: OCRDiagnostics | None = None, *,
+                     allow_unresolved: bool = False) -> list[Region]:
     boxes, texts, scores = result.boxes, result.txts, result.scores
     if boxes is None and texts is None and scores is None:
         return []
@@ -68,7 +70,11 @@ def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | 
                         boundary = label_boundary(candidate)
                     score = max(score, float(confidence))
         if not categories and boundary is not None:
-            raise UnresolvedFieldError("Sensitive label without a localized value")
+            if not allow_unresolved:
+                raise UnresolvedFieldError("Sensitive label without a localized value")
+            if diagnostics is not None:
+                diagnostics.unresolved += 1
+            continue
         # Retry coordinates describe the original line, not its characters.
         # Mixed categories also retain conservative full-line precedence.
         cut = None
@@ -95,7 +101,8 @@ def crop_line(image: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 class TextDetector:
-    def __init__(self):
+    def __init__(self, *, allow_unresolved=False):
+        self.allow_unresolved = allow_unresolved
         from rapidocr import RapidOCR
         self.engine = RapidOCR(params={"Global.log_level": "error"})
         self.last_diagnostics = None
@@ -120,6 +127,7 @@ class TextDetector:
             return list(zip(texts, scores))
 
         diagnostics = OCRDiagnostics()
-        regions = regions_from_ocr(result, retry, image, diagnostics)
+        regions = regions_from_ocr(result, retry, image, diagnostics,
+                                   allow_unresolved=self.allow_unresolved)
         self.last_diagnostics = diagnostics
         return regions

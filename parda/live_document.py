@@ -1,9 +1,10 @@
-"""Sampled local document preview, outside the trained ANN domain."""
+"""Continuous local-review samples; never claim that missing detections are safe."""
 from dataclasses import dataclass
+
 import numpy as np
+
 from .pipeline import process_image
 from .policy import Policy
-from .value_geometry import UnresolvedFieldError
 
 
 @dataclass(frozen=True)
@@ -19,17 +20,15 @@ class LiveDocument:
         self.policy = Policy("public", frozenset())
 
     def process(self, image):
-        try:
-            result = process_image(image, self.faces, self.text, self.policy)
-        except UnresolvedFieldError:
-            return DocumentPreview(np.zeros_like(image), "withhold: unresolved field")
-        if not any(n for k, n in result.masked.items() if k != "face"):
-            diagnostics = result.ocr_diagnostics
-            lines = diagnostics.line_count if diagnostics is not None else 0
-            return DocumentPreview(np.zeros_like(image),
-                                   f"withhold: no sensitive text localized | OCR lines={lines}")
-        counts = ", ".join(f"{k}={v}" for k, v in sorted(result.masked.items()))
+        result = process_image(image, self.faces, self.text, self.policy)
+        diagnostics = result.ocr_diagnostics
+        lines = diagnostics.line_count if diagnostics is not None else 0
+        unresolved = diagnostics.unresolved if diagnostics is not None else 0
+        counts = ", ".join(f"{k}={v}" for k, v in sorted(result.masked.items())) or "none"
+        text_count = sum(n for k, n in result.masked.items() if k != "face")
+        note = " | no sensitive text found" if not text_count else ""
+        if unresolved:
+            note += f" | unresolved labels={unresolved}"
         return DocumentPreview(result.image,
-                               f"local_review_only | masked: {counts} | "
-                               f"value-only={result.labels_preserved}, fallback={result.label_fallbacks} | "
-                               "ANN not evaluated for live input")
+                               f"local_review_only | masked: {counts} | OCR lines={lines}"
+                               f"{note} | value-only={result.labels_preserved}, fallback={result.label_fallbacks}")

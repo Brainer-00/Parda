@@ -1,4 +1,4 @@
-"""Single local camera session; processed output and explicit private framing snapshot."""
+"""Single local camera session; processed preview, no recording."""
 from threading import RLock
 from time import perf_counter
 
@@ -56,13 +56,6 @@ class CameraSession:
             scale = limit / max(h, w)
             frame = cv2.resize(frame, (max(1, round(w*scale)), max(1, round(h*scale))))
         return frame
-
-    def framing_snapshot(self, *, confirmed=False):
-        """Explicit private document framing only; never a processing fallback."""
-        with self.lock:
-            if confirmed is not True or self.mode != "document" or not self.active:
-                raise ValueError("Active document mode and explicit confirmation required")
-            return self._read().copy()
 
     def enroll(self, *, consent):
         with self.lock:

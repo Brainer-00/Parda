@@ -61,16 +61,33 @@
 .parda-legend .orange {color:var(--p-accent);}
 .parda-chart table {width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;}
 .parda-chart td,.parda-chart th {text-align:left;padding:12px 8px;border-bottom:1px solid var(--p-border);}
-.parda-switch label {display:flex!important;flex-direction:row-reverse!important;justify-content:space-between!important;align-items:center!important;gap:10px!important;cursor:pointer;padding:5px 0;}
-.parda-switch input[type="checkbox"] {appearance:none!important;-webkit-appearance:none!important;flex:none!important;
-  width:38px!important;height:22px!important;border-radius:20px!important;border:1px solid #57534e!important;background:#44403c!important;
-  position:relative!important;cursor:pointer;margin:0!important;background-image:none!important;
-  transition:background .18s,border-color .18s,box-shadow .18s;}
-.parda-switch input[type="checkbox"]::after {content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;
-  background:#f5f5f4;transform:translateX(0);transition:transform .2s cubic-bezier(.2,.8,.2,1);}
-.parda-switch input[type="checkbox"]:checked {background:#f97316!important;border-color:#f97316!important;}
-.parda-switch input[type="checkbox"]:checked::after {transform:translateX(16px);}
-.parda-switch input[type="checkbox"]:focus-visible {outline:2px solid #fdba74;outline-offset:3px;}
+/* Eirenyu-inspired motion tokens: 140ms press, 260ms settle, 360ms large surfaces. */
+#parda-shell {--p-fast:140ms;--p-base:260ms;--p-slow:360ms;--p-enter:cubic-bezier(.215,.61,.355,1);--p-emphasis:cubic-bezier(.65,.05,.36,1);--p-spring:cubic-bezier(.34,1.42,.64,1);}
+.parda-switch label {position:relative!important;display:flex!important;align-items:center!important;
+  justify-content:flex-start!important;min-height:46px;gap:12px!important;padding:10px 65px 10px 12px!important;
+  border-radius:10px;cursor:pointer;transition:background-color var(--p-fast),color var(--p-fast);}
+.parda-switch label:hover {background-color:#302822;}
+.parda-switch label:active {background-color:#382b22;}
+/* Render the track and thumb on the persistent label, not the native replaced input.
+   Native checkbox remains the accessible keyboard and Gradio state control. */
+.parda-switch input[type="checkbox"] {position:absolute!important;opacity:0!important;
+  right:14px!important;top:50%!important;width:48px!important;height:28px!important;
+  margin:0!important;transform:translateY(-50%);cursor:pointer;appearance:none!important;}
+.parda-switch label::before,.parda-switch label::after {content:"";position:absolute;pointer-events:none;display:block;}
+.parda-switch label::before {right:12px;top:50%;width:46px;height:26px;box-sizing:border-box;
+  transform:translateY(-50%);border:1px solid #625b54;border-radius:999px;background:#44403c;
+  box-shadow:inset 0 1px 3px #0003;
+  transition:background-color var(--p-base) var(--p-emphasis),border-color var(--p-base),box-shadow var(--p-fast);}
+.parda-switch label::after {right:35px;top:50%;width:18px;height:18px;border-radius:50%;background:#d6d3d1;
+  box-shadow:0 2px 4px #0004;transform:translate(0,-50%);
+  transition:transform var(--p-base) var(--p-spring),background-color var(--p-base),box-shadow var(--p-fast);}
+.parda-switch label:has(input:checked)::before {background:#f97316;border-color:#fb923c;box-shadow:0 0 12px #f9731622;}
+.parda-switch label:has(input:checked)::after {background:#fff7ed;transform:translate(19px,-50%);}
+.parda-switch label:active::after {transform:translate(0,-50%) scale(.85);}
+.parda-switch label:has(input:checked):active::after {transform:translate(19px,-50%) scale(.85);}
+.parda-switch label:has(input:focus-visible)::before {outline:2px solid #fdba74;outline-offset:3px;}
+.parda-switch label:has(input:disabled) {opacity:.55;cursor:not-allowed;}
+.parda-switch label span {font-weight:500;}
 .parda-segment label {border-radius:9px!important;transition:background .18s,color .18s,border-color .18s;}
 .parda-segment label:has(input:checked) {background:#3a271c!important;border-color:#f97316!important;color:#fdba74!important;}
 #parda-shell button {transition:background-color .17s,border-color .17s,box-shadow .17s,transform .17s cubic-bezier(.2,.8,.2,1);font-weight:600;}
@@ -82,3 +99,32 @@
 @media(max-width:900px){.gradio-container{padding:14px!important}#parda-shell{gap:14px!important}#parda-sidebar{width:165px!important;min-width:165px!important;max-width:165px} .parda-workspace{flex-wrap:wrap!important}}
 @media(max-width:650px){#parda-shell{flex-direction:column!important;gap:12px!important}#parda-sidebar{position:static;width:100%!important;max-width:none;min-width:0!important;gap:8px!important}#parda-main{width:100%}#parda-nav .wrap,#parda-nav fieldset{flex-direction:row!important;flex-wrap:wrap!important}#parda-nav label{width:auto!important;min-height:38px;font-size:12px;padding:6px 9px!important}#parda-nav label::before{width:15px;height:15px;flex-basis:15px}.parda-brand{padding:0 5px 6px}.parda-heading h2{font-size:25px!important}.parda-panel{min-width:0!important}}
 @media(prefers-reduced-motion:reduce){#parda-shell *,#parda-shell *::before,#parda-shell *::after{animation:none!important;transition:none!important}}
+
+/* Branded activity panel: static emblem remains mounted while progress text changes. */
+.parda-activity,.parda-camera-loading {align-items:center;justify-content:center;gap:8px!important;
+  min-height:210px;padding:24px!important;border:1px solid var(--p-border);border-radius:16px;
+  background:radial-gradient(ellipse at 50% 20%,#352318 0%,#1c1917 70%);
+  animation:parda-enter var(--p-base) var(--p-enter) both;}
+/* Gradio applies hidden to inactive layouts; do not override that state. */
+.parda-activity.hide,.parda-activity[hidden],.parda-activity[style*="display: none"] {display:none!important;}
+.parda-camera-loading {width:100%;min-height:270px;border:0;flex-direction:column;}
+.parda-loading-mark {width:80px;height:80px;margin:0 auto;color:var(--p-accent);}
+.parda-loading-mark svg {width:100%;height:100%;overflow:visible;}
+.parda-orbit {transform-origin:50px 50px;animation:parda-orbit 1.65s linear infinite;}
+.parda-scan {animation:parda-scan 1.4s ease-in-out infinite;transform-origin:center;}
+@keyframes parda-orbit {to{transform:rotate(360deg)}}
+@keyframes parda-scan {0%,100%{opacity:.35;transform:translateY(-9px)}50%{opacity:1;transform:translateY(9px)}}
+.parda-activity-copy {width:min(100%,360px);min-width:220px;margin:auto;}
+.parda-activity-title {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.parda-activity-title strong {font-size:16px;font-weight:650;letter-spacing:-.2px;}
+.parda-activity-copy p {font-size:12px;color:var(--p-muted);min-height:18px;margin:5px 0 12px!important;}
+.parda-percent {color:#fdba74;font:600 13px "IBM Plex Mono",Consolas,monospace;}
+.parda-progress {height:4px;background:#44403c;overflow:hidden;border-radius:999px;position:relative;}
+.parda-progress i {display:block;width:100%;height:100%;background:#f97316;border-radius:inherit;transform-origin:left center;transition:transform var(--p-base) var(--p-enter);}
+.parda-progress.is-indeterminate i {width:32%;animation:parda-travel 1.4s ease-in-out infinite;}
+@keyframes parda-travel {0%{transform:translateX(-110%)}100%{transform:translateX(420%)}}
+#parda-shell button {transition-duration:var(--p-fast);}
+#parda-shell button:active:not(:disabled) {transform:scale(.965);}
+#parda-nav label {transition-duration:var(--p-base);}
+#parda-nav label::after {transition-duration:var(--p-base);}
+@media(prefers-reduced-motion:reduce){#parda-shell *,#parda-shell *::before,#parda-shell *::after{animation:none!important;transition:none!important}.parda-progress.is-indeterminate i{transform:none}}

@@ -2,7 +2,7 @@
 from collections import Counter
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Protocol
+from typing import Protocol, Callable
 
 import numpy as np
 
@@ -29,13 +29,20 @@ class ProcessedImage:
 
 
 def process_image(image: np.ndarray, face_detector: Detector,
-                  text_detector: Detector, policy: Policy) -> ProcessedImage:
+                  text_detector: Detector, policy: Policy, *,
+                  stage: Callable[[str], None] | None = None) -> ProcessedImage:
+    if stage is not None:
+        stage("Detecting faces")
     start = perf_counter()
     faces = face_detector.detect(image)
     face_ms = (perf_counter() - start) * 1000
+    if stage is not None:
+        stage("Reading document text")
     start = perf_counter()
     text = text_detector.detect(image)
     ocr_ms = (perf_counter() - start) * 1000
+    if stage is not None:
+        stage("Applying redaction masks")
     findings = faces + text
     selected = policy.selected(findings)
     # Mask only selected regions. An overlapping selected mask always wins.

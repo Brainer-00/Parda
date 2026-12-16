@@ -2,6 +2,7 @@
 import base64
 import os
 from pathlib import Path
+from time import monotonic
 
 os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 os.environ.setdefault("OPENCV_FORCE_DNN_ENGINE", "4")
@@ -17,6 +18,7 @@ from parda.text import TextDetector
 from .services import CATEGORIES, FACE_MODEL, policy_from_switches, image_job, save_image, output_path, video_job
 from .metrics import stats, report_html
 from .theme import make_theme
+from .activity import EMBLEM, activity_text, stream_job
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ("Images", "Video", "Live camera", "Presenter", "Model")
@@ -41,6 +43,13 @@ def title(name, subtitle=None):
     gr.Markdown("## " + name + ("\n" + subtitle if subtitle else ""), elem_classes=["parda-heading"])
 
 
+def activity_panel():
+    with gr.Column(visible=False, elem_classes=["parda-activity"]) as panel:
+        gr.HTML(EMBLEM)
+        detail = gr.HTML(activity_text("Preparing…"))
+    return panel, detail
+
+
 def image_workspace(common):
     title("Images")
     with gr.Row(elem_classes=["parda-workspace"]):
@@ -50,6 +59,7 @@ def image_workspace(common):
                               elem_classes=["parda-media"])
             compare = gr.ImageSlider(label="Before / after · private review", interactive=False,
                                      format="png", height=380, buttons=["fullscreen"], elem_classes=["parda-media"])
+            busy, activity = activity_panel()
             metrics = gr.HTML(IDLE)
             status = gr.Textbox(value="Ready", show_label=False, interactive=False, elem_classes=["parda-status"])
         with gr.Column(scale=1, min_width=240, elem_classes=["parda-panel"]):
@@ -64,9 +74,21 @@ def image_workspace(common):
             download = gr.File(label="Redacted PNG", interactive=False)
 
     def process(rgb, use_ann, *selected):
-        yield None, None, IDLE, "Processing…"
+        yield None, None, IDLE, "Processing…", gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
+        def job(emit):
+            result, decision, allowed = image_job(rgb, selected, use_ann, stage=emit)
+            path = None
+            if allowed:
+                emit("Preparing download", "Encoding redacted PNG")
+                path = output_path(".png")
+                save_image(result.image, path)
+            return result, decision, allowed, path
         try:
-            result, decision, allowed = image_job(rgb, selected, use_ann)
+            for kind, payload in stream_job(job):
+                if kind == "progress":
+                    yield gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), activity_text(*payload), gr.skip()
+                else:
+                    result, decision, allowed, path = payload
             score = ("Outside domain" if decision and decision.score is None else
                      f"{decision.score:.4f}" if decision else "Off")
             info = stats([("Regions masked",sum(result.masked.values())),
@@ -76,20 +98,18 @@ def image_workspace(common):
             counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
             if not allowed:
                 reason = decision.reason if decision and decision.action=="withhold" else "No selected detections"
-                yield None, None, info, "Withheld · " + reason.replace("_"," ")
+                yield None, None, info, "Withheld · " + reason.replace("_"," "), gr.Column(visible=False), "", gr.Button(interactive=True)
                 return
-            path = output_path(".png")
-            save_image(result.image, path)
-            yield (rgb, cv2.cvtColor(result.image, cv2.COLOR_BGR2RGB)), str(path), info, "Review before sharing · " + counts
+            yield (rgb, cv2.cvtColor(result.image, cv2.COLOR_BGR2RGB)), str(path), info, "Review before sharing · " + counts, gr.Column(visible=False), "", gr.Button(interactive=True)
         except Exception as error:
-            yield None, None, IDLE, f"Stopped · {type(error).__name__}"
+            yield None, None, IDLE, f"Stopped · {type(error).__name__}", gr.Column(visible=False), "", gr.Button(interactive=True)
 
-    outputs = [compare,download,metrics,status]
-    run.click(process,[source,assess,*chosen],outputs,show_progress="minimal",**common)
+    outputs = [compare,download,metrics,status,busy,activity,run]
+    run.click(process,[source,assess,*chosen],outputs,show_progress="hidden",**common)
     def clear_result():
-        return None,None,IDLE,"Ready"
+        return None,None,IDLE,"Ready",gr.Column(visible=False),"",gr.Button(interactive=True)
     for control in [source,assess,*chosen]:
-        control.change(clear_result,None,outputs,show_progress="hidden",**common)
+        control.input(clear_result,None,outputs,show_progress="hidden",**common)
     reset.click(lambda: (None,*clear_result(),False,*([True]*len(chosen))),
                 None,[source,*outputs,assess,*chosen],**common)
 
@@ -100,6 +120,7 @@ def video_workspace(common):
         with gr.Column(scale=3,min_width=320):
             source = gr.File(file_types=[".mp4"],type="filepath",label="Upload MP4 · up to 60 seconds",elem_classes=["parda-media"])
             preview = gr.Video(label="Processed video",interactive=False,height=440,buttons=[],elem_classes=["parda-media"])
+            busy, activity = activity_panel()
             metrics = gr.HTML(IDLE)
             status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
@@ -112,32 +133,43 @@ def video_workspace(common):
             reset = gr.Button("Reset")
             download = gr.File(label="Redacted MP4",interactive=False)
 
-    def process(path, model, track, continuous, progress=gr.Progress()):
-        yield None,None,IDLE,"Processing…"
-        try:
+    def process(path, model, track, continuous):
+        yield None,None,IDLE,"Processing…",gr.Column(visible=True),activity_text("Preparing video"),gr.Button(interactive=False)
+        def job(emit):
             if not path:
                 raise ValueError("Select an MP4")
             dest = output_path(".mp4")
+            last = 0.
             def update(done,total):
-                progress((done,total),desc=f"Redacting frame {done}/{total}")
-            summary, temporal = video_job(path,dest,model,track,continuous,update)
+                nonlocal last
+                now = monotonic()
+                if done == 1 or done == total or now-last >= .35:
+                    emit("Redacting video",f"Frame {done:,} of {total:,}",done/total)
+                    last = now
+            summary, temporal = video_job(path,dest,model,track,continuous,update,stage=emit)
+            return dest, summary, temporal
+        try:
+            for kind,payload in stream_job(job):
+                if kind == "progress":
+                    yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
+                else:
+                    dest,summary,temporal = payload
             info = stats([("Frames",summary.frames),("Face detections",summary.face_detections),
                           ("Plate candidates",summary.plate_candidates),
                           ("Throughput",f"{summary.frames/max(summary.elapsed_seconds,1e-9):.2f} fps"),
                           ("Tracked frames",temporal.propagated_frames if temporal else 0),
                           ("Black frames",summary.withheld_frames)])
-            # Publish the verified download first; browser playback may need a codec conversion.
-            yield None,str(dest),info,"Review the complete clip · audio removed"
-            yield str(dest),gr.skip(),gr.skip(),gr.skip()
+            yield None,str(dest),info,"Review the complete clip · audio removed",gr.Column(visible=True),activity_text("Preparing preview","The MP4 download is ready"),gr.skip()
+            yield str(dest),gr.skip(),gr.skip(),gr.skip(),gr.Column(visible=False),"",gr.Button(interactive=True)
         except Exception as error:
-            yield None,None,IDLE,f"Stopped · {type(error).__name__}"
+            yield None,None,IDLE,f"Stopped · {type(error).__name__}",gr.Column(visible=False),"",gr.Button(interactive=True)
 
-    outputs = [preview,download,metrics,status]
-    run.click(process,[source,detector,stabilize,review],outputs,show_progress="minimal",**common)
+    outputs = [preview,download,metrics,status,busy,activity,run]
+    run.click(process,[source,detector,stabilize,review],outputs,show_progress="hidden",**common)
     def clear_result():
-        return None,None,IDLE,"Ready"
+        return None,None,IDLE,"Ready",gr.Column(visible=False),"",gr.Button(interactive=True)
     for control in [source,detector,stabilize,review]:
-        control.change(clear_result,None,outputs,show_progress="hidden",**common)
+        control.input(clear_result,None,outputs,show_progress="hidden",**common)
     reset.click(lambda: (None,*clear_result(),"RT-DETR",True,True),
                 None,[source,*outputs,detector,stabilize,review],**common)
 
@@ -170,7 +202,7 @@ def camera_workspace(camera, mode, common):
             camera.start(int(device),mode=mode)
             if mode=="document":
                 camera.document.policy = policy_from_switches(selection)
-            return EMPTY,"Starting…",gr.Timer(value=.25,active=True)
+            return '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first processed frame")+"</div>","Starting…",gr.Timer(value=.25,active=True)
         except Exception as error:
             camera.stop()
             return EMPTY,f"Stopped · {type(error).__name__}",gr.Timer(active=False)

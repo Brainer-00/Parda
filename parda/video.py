@@ -68,7 +68,8 @@ def verify_export(path, fps, count, width, height):
 def export_video(source: Path, output: Path,
                  process: Callable[[np.ndarray], SurveillanceResult], *,
                  review_copy: bool = False,
-                 progress: Callable[[int, int], None] | None = None) -> VideoSummary:
+                 progress: Callable[[int, int], None] | None = None,
+                 stage: Callable[[str], None] | None = None) -> VideoSummary:
     """Process every decoded frame, preserving nominal CFR duration.
 
     By default, successful empty detections become black frames. Explicit
@@ -137,7 +138,11 @@ def export_video(source: Path, output: Path,
                     raise ValueError("Source frame count differs from metadata")
             finally:
                 writer.release()
+            if stage is not None:
+                stage("Verifying video")
             verify_export(temp, fps, count, width, height)
+            if stage is not None:
+                stage("Preparing download")
             # Same-directory hard link publishes complete output without overwrite.
             # Unsupported filesystems fail closed; the temporary directory cleans up.
             os.link(temp, output)

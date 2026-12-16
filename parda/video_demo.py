@@ -1,0 +1,42 @@
+"""Redact faces and plates in a short local constant-frame-rate MP4."""
+import argparse
+from pathlib import Path
+import sys
+
+from .faces import FaceDetector
+from .plates import MODEL, PlateDetector
+from .surveillance import process_surveillance
+from .video import export_video
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--plate-model", type=Path, default=MODEL)
+    parser.add_argument("--face-model", type=Path, default=Path("models/face_detection_yunet_2026may.onnx"))
+    args = parser.parse_args()
+    try:
+        faces, plates = FaceDetector(args.face_model), PlateDetector(args.plate_model)
+        print("Mode: surveillance / public; rule-based monitoring only", flush=True)
+        print("Processing every frame; no audio copied.", flush=True)
+        summary = export_video(args.input, args.output,
+                               lambda frame: process_surveillance(frame, faces, plates))
+        print(f"Frames: {summary.frames}; black placeholders: {summary.withheld_frames}")
+        print(f"Face detections: {summary.face_detections}; plate candidates: {summary.plate_candidates}")
+        print(f"Output: {summary.width}x{summary.height}, {summary.fps:.3f} FPS")
+        print(f"Nominal duration: {summary.frames/summary.fps:.2f} seconds")
+        print(f"Wall time: {summary.elapsed_seconds:.2f} seconds; "
+              f"processing throughput: {summary.frames/max(summary.elapsed_seconds, 1e-9):.2f} FPS")
+        print("Governance: proceed_with_review; review the entire exported clip for misses.")
+        return 0
+    except KeyboardInterrupt:
+        print("Cancelled; no raw-frame fallback.", file=sys.stderr)
+        return 130
+    except Exception as error:
+        print(f"Processing stopped ({type(error).__name__}); no raw-frame fallback.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

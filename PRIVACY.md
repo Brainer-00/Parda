@@ -2,7 +2,7 @@
 
 Version 0.1 · Design-stage draft · 8 December 2026
 
-This notice describes the intended behavior of Parda, a local visual redaction project. Initial image redaction and category controls are implemented and tested on fictional fixtures. Media and web support are not yet implemented. The application has not undergone a privacy audit. This notice must be reviewed against actual behavior before any release or use with personal data.
+This notice describes the intended behavior of Parda, a local visual redaction project. Initial image redaction and category controls are implemented and tested on fictional fixtures. Short recorded surveillance video export is implemented provisionally; live media and web support are not yet implemented. The application has not undergone a privacy audit. This notice must be reviewed against actual behavior before any release or use with personal data.
 
 ## What Parda processes
 
@@ -18,7 +18,7 @@ The intended runtime is local on the operator's device. No cloud inference, exte
 | --- | --- |
 | Input media | Read locally; original files remain under operator control. No permanent application-managed raw copy by default. |
 | Live frames and OCR text | Transient processing; no intentional persistent raw-frame or text logs. |
-| Temporary video files | Local restricted work directory; remove on success, cancellation and handled errors. Abnormal exits may leave files; provide cleanup on next start. |
+| Temporary video files | Temporary output directory beside the requested export; contains processed frames only. Removed on success, cancellation and handled errors. Abnormal termination may leave processed temporary files; manually delete leftover .parda-video-* directories after confirming no job is active. |
 | Output media | Saved only when explicitly exported; retained under operator control. |
 | Policy settings | Local settings; do not contain personal field values. |
 | Audit summaries | Planned in-memory session summary of categories, counts, policy, overrides and processing errors. No images, raw text, names, numbers or source paths. No persistent audit history is planned. |
@@ -31,7 +31,7 @@ A protective policy is selected by default. The operator can choose which catego
 
 ## Known limitations
 
-Automated detection can miss small, obstructed, blurred, handwritten or unsupported text and objects. Value-only masking is provisional: character geometry and a pixel-gap check may preserve a supported label, otherwise a full-line mask is used. A recognized label without a localized value stops processing. This does not guarantee that every field was detected or fully covered. Blur may preserve information that can be inferred or reconstructed; opaque raster masking is the default for sensitive fields. Faces may remain identifiable through voice, clothing or context. No audio protection is provided; exported videos should omit audio by default. A local preview does not protect unrelated camera or screen-sharing applications. Parda does not guarantee anonymity or legal compliance.
+Automated detection can miss small, obstructed, blurred, handwritten or unsupported text and objects. Value-only masking is provisional: character geometry and a pixel-gap check may preserve a supported label, otherwise a full-line mask is used. A recognized label without a localized value stops processing. This does not guarantee that every field was detected or fully covered. Blur may preserve information that can be inferred or reconstructed; opaque raster masking is the default for sensitive fields. Faces may remain identifiable through voice, clothing or context. No audio protection is provided; the provisional recorded-video exporter encodes video frames only, without copying audio. Independent track and metadata inspection is pending. A local preview does not protect unrelated camera or screen-sharing applications. Parda does not guarantee anonymity or legal compliance.
 
 ## Development and reporting
 

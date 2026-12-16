@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 90 local tests passed. Short-video processing, processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI proceed branch verified; withholding demonstration pending. Pretrained plate still-image feasibility is implemented, pending native testing; consent-based presenter mode remains planned. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 108 local tests passed. Short-video surveillance export is implemented pending local verification; processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI proceed branch verified; withholding demonstration pending. Pretrained plate detection passed an initial native Pakistani plate still-image check; consent-based presenter mode remains planned. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -115,4 +115,14 @@ Follow [plate model setup](models/README.md#plate-detector-experimental), then p
 python -m parda.surveillance_demo local/plate-test.jpg outputs/plate-public-v1.png
 ```
 
-Public mode masks detected faces and plate candidates, not text. No plate characters are recognized; no ANN score is claimed. Plate candidate counts can include overlapping boxes. Review the image for every visible plate and face; no output when neither detector finds anything or on known error. Video integration is not yet implemented.
+Public mode masks detected faces and plate candidates, not text. No plate characters are recognized; no ANN score is claimed. Plate candidate counts can include overlapping boxes. Review the image for every visible plate and face; no output when neither detector finds anything or on known error. Short-video surveillance integration is implemented; see below.
+
+## Short CCTV video test
+
+Use a short authorized constant-frame-rate MP4, preferably 5–10 seconds at 640x480 or 720p. With both detectors installed:
+
+```powershell
+python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-public-v1.mp4
+```
+
+Every decoded frame runs face and plate detection; no document OCR or ANN. Zero-detection frames become black placeholders, preserving nominal CFR duration. Known errors stop export. Video-only MP4 encoding does not copy audio; output is decoded before publication to check frame count, dimensions and FPS. Review the entire video and verify audio absence separately. Limits: 60 seconds, 1800 frames, 60 FPS, at most 1920x1080 pixels, even dimensions. Variable-frame-rate timing is not supported. Same-directory hard-link publication requires a compatible filesystem (e.g. NTFS). No new dependency.

@@ -5,9 +5,9 @@ Status: proposed. IDs identify requirements for implementation and testing.
 | ID | Requirement | Priority / acceptance |
 | --- | --- | --- |
 | F01 | Load a JPG/PNG; output a separate raster image. | Must; input unchanged. |
-| F02 | Process a short supported MP4 and export a playable redacted file. | Must; verify playback, frame dimensions and audio absent by default. |
+| F02 | Process a short supported MP4 and export a playable redacted file. | CFR surveillance implementation added; native playback, dimensions and independent audio verification pending. |
 | F03 | Acquire frames from the built-in camera and display processed output. | Must; stop releases camera; errors do not display raw frames. |
-| F04 | Detect faces and evaluate a pretrained vehicle plate detector. | Must for surveillance demonstration; report held-out results. Dedicated whole-card detection is deferred. |
+| F04 | Detect faces and evaluate a pretrained vehicle plate detector. | Initial native face and Pakistani plate fixtures passed separately; moving/held-out evaluation pending. Dedicated whole-card detection is deferred. |
 | F05 | Detect OCR text regions and classify Pakistani phone/CNIC patterns, email and configured student ID formats. | Must; test split tokens, punctuation, invalid numbers and look-alikes. |
 | F06 | Recognize supported labelled English name and address fields. | Should; document layouts and failures. |
 | F07 | Choose conceal or retain for each category, independently; start with a protective preset. | Must; changes apply to subsequent output, not previous exports. |

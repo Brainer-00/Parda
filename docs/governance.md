@@ -18,7 +18,7 @@ Parda is intended to minimize unnecessary disclosure in visual communication. Th
 | Supported address fields | Conceal | Independently choose | Conceal |
 | Non-sensitive instructions / branding | Retain | Retain | Retain unless covered by a mask |
 
-Strict whole-card and plate handling in this table are design history, not current executable capabilities. Strict whole-card mode is deferred; plate support is planned. These are project-designed presets, not official Pakistani government policies. Default categories are protected, but a custom policy allows deliberate disclosure, such as retaining an authorized student's ID while masking phone and address. Show the effective policy, warn about overrides, and record the category and policy change without recording the sensitive value. Strict mode cannot be weakened without switching to a different policy. Manual review may correct an unnecessary mask or add a missing region; it must not silently bypass the effective policy.
+Strict whole-card mode is deferred. Plate support is implemented in separate public surveillance mode only; custom plate retention is not implemented. These are project-designed presets, not official Pakistani government policies. Default categories are protected, but a custom policy allows deliberate disclosure, such as retaining an authorized student's ID while masking phone and address. Show the effective policy, warn about overrides, and record the category and policy change without recording the sensitive value. Strict mode cannot be weakened without switching to a different policy. Manual review may correct an unnecessary mask or add a missing region; it must not silently bypass the effective policy.
 
 ## Risk register
 
@@ -47,3 +47,5 @@ Before a public demonstration: use synthetic or authorized samples, test output 
 
 ## Experimental learned document assessment
 The optional image CLI gate combines the learned ANN score and confidence/empty-result rule. Either flag withholds export; a missing or invalid requested model stops processing. An allowed result is provisional and still requires review. The initial ANN was evaluated only on fictional text-only public-policy documents, with 2/2 observed test failures caught and 3/20 outputs permitted. Custom policies and detected portraits are outside this experimental gate's domain. The model cannot guarantee the absence of undetected portraits or other sensitive content. Other modes must use explicitly labelled rules until evaluated. The legacy CLI without the gate is a feasibility check, not governed release output. Local trained-weight parity and the final interface are pending.
+
+Recorded surveillance uses rule-based monitoring only. Every decoded frame is processed; zero detections produce black placeholders. Known processing errors abort export. A partial detection may still miss a face or plate; review all frames before release. No claim is made that the learned document ANN covers surveillance.

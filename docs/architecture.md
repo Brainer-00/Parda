@@ -23,7 +23,7 @@ flowchart TD
 | --- | --- | --- |
 | Media adapter | OpenCV; FFmpeg if needed | Decode, capture, normalize frames, encode output |
 | Face detection | OpenCV YuNet ONNX | Face bounding boxes; no recognition |
-| Object detector | Lightweight YOLO nano model | Fine-tuned card/plate regions; confirm license before choosing implementation |
+| Object detector | Open-LPR YOLOX-tiny ONNX | Pretrained plate boxes; no recognition; initial still-image verification passed |
 | OCR | RapidOCR with ONNX Runtime | Text, coordinates and recognition confidence |
 | PII rules | Python regex and label context | Normalize and classify structured identifiers and supported same-line English name, student ID and address fields |
 | Policy engine | Python and validated JSON | Resolve category actions, overrides, mask modes and strict precedence |
@@ -49,3 +49,7 @@ Use a GPU-enabled training environment where available, permitted synthetic card
 ## Initial and proposed source layout
 
 `parda/` (face detector, OCR, PII, raster masking, combined pipeline, policy and CLI; future media, audit and UI modules), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). Face detection, OCR, structured PII rules, raster masking, a reusable combined image pipeline and partial policy resolution are implemented. Other components remain planned.
+
+## Recorded surveillance video
+
+The media adapter decodes a bounded CFR MP4 and calls the public face/plate pipeline independently for every frame. No OCR, learned document assessment or stale tracking masks. A zero-detection result maps to a black placeholder; exceptions cancel export. Video-only MP4 encoding and a second decode pass check frame count, dimensions and nominal FPS before publishing a separate file without overwrite. Audio is not copied; independent track and metadata checks remain pending. Timing for VFR sources is unsupported. This is separate from the seven-category document policy engine.

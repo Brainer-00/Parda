@@ -40,6 +40,8 @@ def main() -> int:
         for category, count in sorted(Counter(r.category for r in regions).items()):
             print(f"{category}: {count}")
         print(f"OCR latency: {latency:.1f} ms (excludes model initialization)")
+        print("Value-only regions:", sum(r.label_status == "preserved" for r in regions))
+        print("Full-line label fallbacks (uncertain boundary):", sum(r.label_status == "fallback" for r in regions))
         print("Text-masked image saved. Inspect locally; faces and unsupported text are not protected.")
         return 0
     except Exception as error:

@@ -38,6 +38,8 @@ def main() -> int:
             print(f"{category}: detected={result.detected[category]}, selected for masking={result.masked.get(category, 0)}")
         print(f"Face latency: {result.face_ms:.1f} ms")
         print(f"OCR latency: {result.ocr_ms:.1f} ms")
+        print(f"Value-only regions: {result.labels_preserved}")
+        print(f"Full-line label fallbacks (uncertain boundary): {result.label_fallbacks}")
         if not result.masked:
             print("No selected detections; export withheld in this feasibility CLI.")
             return 2

@@ -1,6 +1,6 @@
 # Architecture and implementation notes
 
-Status: combined face and structured OCR redaction verified on the original fictional fixture. Expanded labelled identity fields are implemented, pending verification.
+Status: combined face and structured OCR redaction verified on the original fictional fixture. Expanded labelled identity fields were verified on a fictional fixture. Value-only geometry is implemented provisionally, pending native OCR verification.
 
 ```mermaid
 flowchart TD
@@ -28,9 +28,9 @@ flowchart TD
 | PII rules | Python regex and label context | Normalize and classify structured identifiers and supported same-line English name, student ID and address fields |
 | Policy engine | Python and validated JSON | Resolve category actions, overrides, mask modes and strict precedence |
 | Interface | Gradio, local only | Policy controls, processed preview, export and summary |
-| Audit | SQLite or JSONL | Minimal local event summaries; no OCR content |
+| Audit | In-memory session summary (planned) | Minimal non-content counts and reasons; no persistent database |
 
-Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line.
+Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line. The OCR adapter attempts a character-aligned, pixel-gap checked value boundary for supported single-line labels. The mask extends to the line end and does not expand left into the preserved label. A recognized label without a localized value stops processing.
 
 ## Policy resolution
 

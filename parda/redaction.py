@@ -13,6 +13,7 @@ class Region:
     width: float
     height: float
     confidence: float
+    label_status: str | None = None
 
 
 def opaque_mask(image: np.ndarray, regions: list[Region], *, margin: float = 0.20) -> np.ndarray:
@@ -27,7 +28,8 @@ def opaque_mask(image: np.ndarray, regions: list[Region], *, margin: float = 0.2
         x, y, w, h = region.x, region.y, region.width, region.height
         if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
             raise ValueError("Invalid detection geometry")
-        left = max(0, math.floor(x - margin * w))
+        left_pad = 0 if region.label_status == "preserved" else margin * w
+        left = max(0, math.floor(x - left_pad))
         top = max(0, math.floor(y - margin * h))
         right = min(width, math.ceil(x + (1 + margin) * w))
         bottom = min(height, math.ceil(y + (1 + margin) * h))

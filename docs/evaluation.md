@@ -1,6 +1,6 @@
 # Evaluation plan
 
-Status: protocol only. No results have been collected.
+Status: protocol with initial fixture observations recorded in [project status](project-status.md); no general accuracy results.
 
 ## Data and splits
 
@@ -15,6 +15,7 @@ Use synthetic visibly labelled cards and personal information, plus licensed or 
 | mAP | Standard detector mean average precision with IoU thresholds stated |
 | Missed-sensitive-region rate | Annotated regions selected for protection that are not adequately covered / selected annotated regions |
 | Redaction coverage | Fraction of each selected annotated region covered by opaque masks (report threshold and distribution) |
+| Label preservation | Supported annotated labels left readable / labels eligible for value-only masking; record fallback count separately |
 | Excessive redaction | Fraction of annotated retain regions unintentionally masked, with qualitative examples |
 | Live throughput and latency | Processed FPS and median/p95 frame-to-output delay at stated camera resolution and hardware |
 | Video processing time | Wall-clock time / input video duration; include encoding |
@@ -27,7 +28,7 @@ Detection confidence is not a calibrated privacy guarantee. For a small test set
 | --- | --- |
 | Synthetic student card with name, ID, phone and department | Default masks personal fields; department retained when not covered by another mask |
 | Same card, custom policy retains ID only | ID visible; name and phone still masked; override logged without values |
-| Strict card policy | Entire card masked irrespective of field rules |
+| Uncertain value boundary / split label | Full-line fallback or output withheld; verify all annotated value pixels and label readability |
 | Phone/CNIC text with spaces, hyphens and split OCR tokens | Supported formats detected; ambiguous cases recorded |
 | Unsupported or ambiguous address, handwriting, Urdu | Document misses; no general-language guarantee |
 | Moving face/card or newly appearing text | Measure exposure and delay on protected frames |
@@ -39,8 +40,8 @@ Detection confidence is not a calibrated privacy guarantee. For a small test set
 ## Experiments
 
 1. Establish face and OCR baseline using representative test samples on representative CPU hardware.
-2. Fine-tune the card/plate detector; log configuration, seeds where feasible, training loss and validation metrics. Compare with the starting baseline on the same held-out split.
-3. Compare privacy and utility under public, custom and strict policies.
+2. Evaluate pretrained plate detection and train only the self-assessment MLP on actual annotated document pipeline outcomes; compare against a confidence-rule baseline on a held-out split.
+3. Compare privacy and utility under public and custom policies.
 4. Compare local performance at different inference resolutions; record CPU, RAM, model format and input resolution.
 
 ## Results template

@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Pretrained plate detection, consent-based presenter mode and value-only masking are planned but unverified. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Value-only masking is implemented provisionally; native OCR and pixel-coverage verification are pending. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -32,7 +32,7 @@ python -m pytest -q
 python -m parda.text_demo local/text-test.png outputs/text-redacted.png
 ```
 
-RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check masks entire recognized lines containing supported CNIC, mobile phone or email patterns, including recognized sensitive field labels when the value is imperfectly recognized. Labelled English names, student IDs and addresses are also verified on a fictional sample. The text-only check does not handle split OCR lines, arbitrary names and addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
+RapidOCR may download its models during first initialization. Use the synthetic sample for setup. This check attempts value-only masking on supported single-line labelled fields, using native OCR character boxes and a conservative pixel-gap check. Uncertain boundaries and unlabelled identifiers receive full-line masking. A recognized label without a localized value stops output. Labelled English names, student IDs and addresses are also verified on a fictional sample. The text-only check does not handle split OCR lines, arbitrary names and addresses, faces or category overrides. Inspect the exported image locally for missed regions; do not treat it as a privacy guarantee.
 
 ## Combined image and disclosure controls
 
@@ -43,7 +43,7 @@ python -m parda.image_demo local/combined-test.png outputs/combined-public.png
 python -m parda.image_demo local/combined-test.png outputs/combined-custom.png --profile custom --retain phone --confirm-retain
 ```
 
-The first command uses the two existing local sample images. Public mode masks all seven implemented categories (face, CNIC, phone, email, labelled name, student ID and address); custom starts with all concealed and permits explicit, confirmed retention of selected categories. A retained category can still be covered by another selected overlapping mask. Detected and selected counts are printed without recognized values. A zero-selected-detection result withholds export in this CLI. Strict whole-card mode is unavailable until the card detector is implemented. Review both outputs locally. The initial combined phone regression was resolved using confidence-triggered OCR recovery; see [project status](docs/project-status.md) for the measured results.
+The first command uses the two existing local sample images. Public mode masks all seven implemented categories (face, CNIC, phone, email, labelled name, student ID and address); custom starts with all concealed and permits explicit, confirmed retention of selected categories. A retained category can still be covered by another selected overlapping mask. Detected and selected counts are printed without recognized values. A zero-selected-detection result withholds export in this CLI. Strict whole-card mode is deferred. Review both outputs locally. The initial combined phone regression was resolved using confidence-triggered OCR recovery; see [project status](docs/project-status.md) for the measured results.
 
 ## Labelled identity fields
 
@@ -54,7 +54,7 @@ python -m parda.image_demo local/identity-test.png outputs/identity-public.png
 python -m parda.image_demo local/identity-test.png outputs/identity-custom.png --profile custom --retain name --retain student_id --confirm-retain
 ```
 
-The new fictional text-only fixture checks six sensitive text categories without replacing the original combined regression image. Names, student IDs and addresses are recognized through supported English labels on the same OCR line. General entity recognition, split labels and values, multi-line addresses and unsupported layouts are not covered. Inspect both outputs; the six fields passed the initial local sample check.
+The new fictional text-only fixture checks six sensitive text categories without replacing the original combined regression image. Names, student IDs and addresses are recognized through supported English labels on the same OCR line. General entity recognition, split labels and values, multi-line addresses and unsupported layouts are not covered. CLI counts distinguish selected value-only regions and uncertain-boundary full-line fallbacks; review both labels and all value pixels. Inspect both outputs; the six fields passed the initial local sample check.
 
 ## Proposed scope
 
@@ -62,7 +62,7 @@ The new fictional text-only fixture checks six sensitive text categories without
 - Recorded video: process frames and export a redacted copy without audio by default.
 - Live camera: show processed frames from a laptop camera. A separate protected audience feed is a later integration; other applications are not intercepted automatically.
 - Detection: faces, phone numbers, CNIC numbers, email addresses, and selected student identifiers. Pretrained plate detection and a consent-based local session face allowlist are planned. Dedicated whole-card detection is future work. English-language name and address recognition will initially be limited to supported labels and formats.
-- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. Preserve non-sensitive field labels when value boundaries can be localized reliably; the current implementation masks entire matching lines. Review the processed output before export. Advanced region-level editing is deferred.
+- Controls: choose categories to conceal, change masking style, and apply a named or custom disclosure policy. Preserve non-sensitive field labels when value boundaries can be localized reliably; the provisional implementation uses full-line fallback when geometry is uncertain. Review the processed output before export. Advanced region-level editing is deferred.
 
 Detection is automatic for enabled categories. A user may intentionally keep a field visible, but changing a setting is not evidence of authorization to disclose someone else's information. Uncertain detections and unsupported formats remain a privacy risk.
 

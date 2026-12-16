@@ -6,11 +6,12 @@ import numpy as np
 
 from .pii import classify_line
 from .redaction import Region
+from .value_geometry import UnresolvedFieldError, label_boundary, value_start
 
 RETRY_THRESHOLD = 0.95
 
 
-def regions_from_ocr(result, retry: Callable | None = None) -> list[Region]:
+def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | None = None) -> list[Region]:
     boxes, texts, scores = result.boxes, result.txts, result.scores
     if boxes is None and texts is None and scores is None:
         return []
@@ -19,7 +20,10 @@ def regions_from_ocr(result, retry: Callable | None = None) -> list[Region]:
     if not (len(boxes) == len(texts) == len(scores)):
         raise ValueError("Inconsistent OCR result")
     regions = []
-    for box, text, score in zip(boxes, texts, scores):
+    words = getattr(result, "word_results", None)
+    if words is None or len(words) != len(texts):
+        words = [None] * len(texts)
+    for box, text, score, chars in zip(boxes, texts, scores, words):
         points = np.asarray(box, dtype=float)
         if points.shape != (4, 2) or not np.isfinite(points).all():
             raise ValueError("Invalid OCR coordinates")
@@ -29,6 +33,8 @@ def regions_from_ocr(result, retry: Callable | None = None) -> list[Region]:
         if not math.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("Invalid OCR confidence")
         categories = classify_line(text)
+        boundary = label_boundary(text)
+        recovered = False
         # Retry uncertain unclassified lines at the original image resolution.
         # Keep the original line coordinates; do not expose the recognized text.
         if not categories and score < RETRY_THRESHOLD and retry is not None:
@@ -36,9 +42,21 @@ def regions_from_ocr(result, retry: Callable | None = None) -> list[Region]:
                 matches = classify_line(candidate)
                 if matches:
                     categories.update(matches)
+                    recovered = True
+                    if label_boundary(candidate) is not None:
+                        boundary = label_boundary(candidate)
                     score = max(score, float(confidence))
+        if not categories and boundary is not None:
+            raise UnresolvedFieldError("Sensitive label without a localized value")
+        # Retry coordinates describe the original line, not its characters.
+        # Mixed categories also retain conservative full-line precedence.
+        cut = None
+        if boundary is not None and not recovered and len(categories) == 1:
+            cut = value_start(image, points, text, chars, score)
+        status = ("preserved" if cut is not None else "fallback") if boundary is not None else None
         for category in sorted(categories):
-            regions.append(Region(category, left, top, right-left, bottom-top, score))
+            x = left if cut is None else cut
+            regions.append(Region(category, x, top, right-x, bottom-top, score, status))
     return regions
 
 
@@ -62,13 +80,15 @@ class TextDetector:
 
     def detect(self, image: np.ndarray) -> list[Region]:
         # Set flags on each call: RapidOCR may retain per-call configuration.
-        result = self.engine(image, use_det=True, use_cls=True, use_rec=True)
+        result = self.engine(image, use_det=True, use_cls=True, use_rec=True,
+                             return_word_box=True, return_single_char_box=True)
 
         def retry(points):
             crop = crop_line(image, points)
             # The original box has already been detected. Bypass the direction
             # classifier on this retry in case it incorrectly rotated the line.
-            retry_result = self.engine(crop, use_det=False, use_cls=False, use_rec=True)
+            retry_result = self.engine(crop, use_det=False, use_cls=False, use_rec=True,
+                                       return_word_box=False, return_single_char_box=False)
             texts, scores = retry_result.txts, retry_result.scores
             if texts is None and scores is None:
                 return []
@@ -76,4 +96,4 @@ class TextDetector:
                 raise ValueError("Incomplete OCR retry result")
             return list(zip(texts, scores))
 
-        return regions_from_ocr(result, retry)
+        return regions_from_ocr(result, retry, image)

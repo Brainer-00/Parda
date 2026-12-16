@@ -16,7 +16,7 @@ Status: proposed. IDs identify requirements for implementation and testing.
 | F10 | Record non-content summaries of policy version, overrides, categories/counts and errors. | Must; no OCR values, raw frames or source paths. |
 | F11 | Stop output or show a placeholder on a known pipeline failure; no raw-frame fallback. | Must; inject detector errors and verify behavior. |
 | F12 | Offer optional external protected feed/virtual camera. | Deferred. |
-| F13 | Preserve supported field labels and conceal sensitive values. | Target; require reliable value localization; withhold or conservatively mask if uncertain. |
+| F13 | Preserve supported field labels and conceal sensitive values. | Provisional implementation; native OCR and pixel coverage verification pending. Withhold or mask the whole line if uncertain. |
 | F14 | Offer consent-based local session face allowlisting. | Target; conceal other detected faces and uncertain matches; no persistent biometric profiles; evaluate false acceptance and rejection. |
 | F15 | Train a small ANN for self-assessment and apply risk-based governance. | Must; use actual annotated redaction outcomes and held-out evaluation. |
 

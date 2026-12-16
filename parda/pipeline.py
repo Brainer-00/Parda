@@ -21,6 +21,8 @@ class ProcessedImage:
     masked: dict[str, int]
     face_ms: float
     ocr_ms: float
+    labels_preserved: int = 0
+    label_fallbacks: int = 0
 
 
 def process_image(image: np.ndarray, face_detector: Detector,
@@ -37,4 +39,6 @@ def process_image(image: np.ndarray, face_detector: Detector,
     output = opaque_mask(image, [r for r in selected if r.category == "face"])
     output = opaque_mask(output, [r for r in selected if r.category != "face"], margin=0.08)
     return ProcessedImage(output, dict(Counter(r.category for r in findings)),
-                          dict(Counter(r.category for r in selected)), face_ms, ocr_ms)
+                          dict(Counter(r.category for r in selected)), face_ms, ocr_ms,
+                          sum(r.label_status == "preserved" for r in selected),
+                          sum(r.label_status == "fallback" for r in selected))

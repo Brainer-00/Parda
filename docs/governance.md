@@ -18,7 +18,7 @@ Parda is intended to minimize unnecessary disclosure in visual communication. Th
 | Supported address fields | Conceal | Independently choose | Conceal |
 | Non-sensitive instructions / branding | Retain | Retain | Retain unless covered by a mask |
 
-These are project-designed presets, not official Pakistani government policies. Default categories are protected, but a custom policy allows deliberate disclosure, such as retaining an authorized student's ID while masking phone and address. Show the effective policy, warn about overrides, and record the category and policy change without recording the sensitive value. Strict mode cannot be weakened without switching to a different policy. Manual review may correct an unnecessary mask or add a missing region; it must not silently bypass the effective policy.
+Strict whole-card and plate handling in this table are design history, not current executable capabilities. Strict whole-card mode is deferred; plate support is planned. These are project-designed presets, not official Pakistani government policies. Default categories are protected, but a custom policy allows deliberate disclosure, such as retaining an authorized student's ID while masking phone and address. Show the effective policy, warn about overrides, and record the category and policy change without recording the sensitive value. Strict mode cannot be weakened without switching to a different policy. Manual review may correct an unnecessary mask or add a missing region; it must not silently bypass the effective policy.
 
 ## Risk register
 
@@ -27,6 +27,7 @@ These are project-designed presets, not official Pakistani government policies. 
 | Missed sensitive object | Conservative thresholds, margins, review, varied test samples | Unknown false negatives; report recall and missed-region rate |
 | Brief exposure in live feed | Process before display; withhold failed frames; avoid raw fallback | A successful detector call can still miss an object; test moving/new objects |
 | Excessive redaction | Category controls and local review | Utility loss; measure false redaction |
+| Incorrect value boundary | Character alignment and pixel-gap checks; full-line fallback; unresolved label stops output | Character boxes are estimates; measure value coverage and label preservation before release |
 | Unintended retention | No raw storage or logs by default; temporary cleanup | OS/cache/crash artifacts; inspect directories and metadata |
 | Misuse of override | Explicit policy selection and warning, category-level audit | Operator may still misuse output; authority remains external |
 | Unlicensed training data | Verify provenance and terms before use; synthetic cards | Dataset rights may limit distribution |

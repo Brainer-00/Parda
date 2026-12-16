@@ -8,7 +8,7 @@ The required technical elements are neural detection, a trained self-assessment 
 | --- | --- |
 | Image baseline | Initial fixtures and 41 tests passed. |
 | Media | Short audio-free redacted video; camera face mode and low-rate document preview. |
-| Document values | Preserve supported field labels while masking only their values when localization is reliable. Withhold or use a conservative mask if boundaries cannot be established. |
+| Document values | Provisional character geometry and conservative fallback implemented. Verify native OCR, annotated value coverage and label preservation before collecting ANN training outcomes. |
 | Pretrained additions | Evaluate a lightweight plate detector for surveillance mode and local SFace comparison for a consent-based session allowlist. Both remain unverified. |
 | Self-assessment | Small MLP trained on real redaction outcomes from annotated synthetic examples; held-out evaluation against a rule baseline. |
 | Governance | Public/custom categories, confirmed overrides, risk-driven proceed/withhold decision, and session summary. |

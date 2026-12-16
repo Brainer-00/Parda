@@ -1,0 +1,85 @@
+from threading import Event
+from time import monotonic, sleep
+from types import SimpleNamespace
+import numpy as np
+from web.preview import LatestCapture, PreviewPump
+
+
+class Device:
+    def __init__(self,index):
+        self.closed = False
+        self.count = 0
+    def isOpened(self):
+        return not self.closed
+    def set(self,prop,value):
+        return True
+    def read(self):
+        sleep(.005)
+        self.count += 1
+        return True,np.full((8,8,3),self.count%255,np.uint8)
+    def release(self):
+        self.closed = True
+
+
+def test_latest_capture_skips_old_frames_and_releases():
+    cap = LatestCapture(0,Device)
+    try:
+        ok, first = cap.read()
+        assert ok
+        deadline = monotonic()+1
+        while cap.device.count < int(first[0,0,0])+4 and monotonic()<deadline:
+            sleep(.005)
+        ok, second = cap.read()
+        assert ok and int(second[0,0,0]) > int(first[0,0,0])+1
+    finally:
+        cap.release()
+    assert cap.device.closed
+    assert cap.read() == (False,None)
+
+
+class Camera:
+    def __init__(self):
+        self.count = 0
+        self.stopped = False
+        self.ready = Event()
+    def next_frame(self):
+        sleep(.005)
+        self.count += 1
+        self.ready.set()
+        return SimpleNamespace(image=np.zeros((8,8,3),np.uint8),index=self.count),5.
+    def stop(self):
+        self.stopped = True
+
+
+def test_preview_retains_latest_and_clears_on_pause():
+    camera = Camera()
+    pump = PreviewPump(camera)
+    pump.resume()
+    try:
+        assert camera.ready.wait(1)
+        deadline = monotonic()+1
+        while camera.count < 5 and monotonic()<deadline:
+            sleep(.005)
+        sample,error = pump.take()
+        assert error is None and sample[0].index >= 4
+        assert not sample[0].image.any()
+        pump.pause()
+        assert pump.take() == (None,None)
+        pump.resume()
+    finally:
+        pump.stop()
+    assert camera.stopped and pump.take() == (None,None)
+
+
+def test_preview_failure_is_reported_without_cached_image():
+    camera = Camera()
+    def fail():
+        raise ValueError("test")
+    camera.next_frame = fail
+    pump = PreviewPump(camera)
+    pump.resume()
+    try:
+        pump.thread.join(timeout=1)
+        assert pump.take() == (None,"ValueError")
+    finally:
+        pump.stop()

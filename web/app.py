@@ -19,6 +19,7 @@ from .services import CATEGORIES, FACE_MODEL, policy_from_switches, image_job, s
 from .metrics import stats, report_html
 from .theme import make_theme
 from .activity import EMBLEM, activity_text, stream_job
+from .preview import LatestCapture, PreviewPump
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ("Images", "Video", "Live camera", "Presenter", "Model")
@@ -27,7 +28,7 @@ IDLE = stats([("Regions", "—"), ("Latency", "—"), ("Assessment", "—")])
 
 
 def preview_html(image):
-    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 78])
     if not ok:
         raise ValueError("Preview encoding failed")
     encoded = base64.b64encode(data.tobytes()).decode("ascii")
@@ -187,7 +188,7 @@ def video_workspace(common):
                 None,[source,*outputs,detector,stabilize,review],**common)
 
 
-def camera_workspace(camera, mode, common):
+def camera_workspace(camera, pump, mode, common):
     title("Live camera" if mode=="document" else "Presenter")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
@@ -209,31 +210,41 @@ def camera_workspace(camera, mode, common):
                 gr.Markdown("Enroll yourself while alone to allow your face to remain visible.",elem_classes=["parda-muted"])
             stop = gr.Button("Stop camera",variant="stop")
             gr.Markdown("Review only · missed details may be visible.",elem_classes=["parda-muted"])
-    timer = gr.Timer(.25,active=False)
+    timer = gr.Timer(.08,active=False)
     def begin(device,*selection):
         try:
+            pump.stop()
             camera.start(int(device),mode=mode)
             if mode=="document":
                 camera.document.policy = policy_from_switches(selection)
-            return '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first processed frame")+"</div>","Starting…",gr.Timer(value=.25,active=True)
+            pump.resume()
+            return '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first processed frame")+"</div>","Starting…",gr.Timer(value=.08,active=True)
         except Exception as error:
-            camera.stop()
+            pump.stop()
             return EMPTY,f"Stopped · {type(error).__name__}",gr.Timer(active=False)
     def tick():
-        if not camera.active or camera.mode!=mode:
+        if camera.mode != mode:
             return EMPTY,"Ready",gr.Timer(active=False)
+        sample,error = pump.take()
+        if error:
+            pump.stop()
+            return EMPTY,f"Stopped · {error}",gr.Timer(active=False)
+        if not camera.active:
+            return EMPTY,"Ready",gr.Timer(active=False)
+        if sample is None:
+            return gr.skip(),gr.skip(),gr.skip()
         try:
-            result,ms = camera.next_frame()
+            result,ms,fps = sample
             if mode=="document":
-                message = result.status.replace("local_review_only | ","") + f" · {ms:.0f} ms"
+                message = result.status.replace("local_review_only | ","").replace(" | "," · ")
             else:
-                message = f"{result.detected} faces · {result.masked} masked · {result.retained} retained · {ms:.0f} ms"
-            return preview_html(result.image),message,gr.skip()
+                message = f"{result.detected} faces · {result.masked} masked · {result.retained} retained"
+            return preview_html(result.image),message+f" · {ms:.0f} ms · {fps:.1f} processed FPS",gr.skip()
         except Exception as error:
-            camera.stop()
+            pump.stop()
             return EMPTY,f"Stopped · {type(error).__name__}",gr.Timer(active=False)
     def end():
-        camera.stop()
+        pump.stop()
         return EMPTY,"Camera stopped",gr.Timer(active=False)
     outputs = [preview,status,timer]
     start.click(begin,[index,*chosen],outputs,**common)
@@ -242,19 +253,27 @@ def camera_workspace(camera, mode, common):
     if mode=="presenter":
         def authorize():
             try:
+                pump.pause()
                 camera.enroll(consent=True)
                 return EMPTY,"Presenter enrolled"
             except Exception:
                 return EMPTY,"Enrollment failed · face camera alone"
+            finally:
+                if camera.active:
+                    pump.resume()
         def revoke():
+            pump.pause()
             camera.clear()
+            if camera.active:
+                pump.resume()
             return EMPTY,"Enrollment cleared"
         enroll.click(authorize,None,[preview,status],**common)
         clear.click(revoke,None,[preview,status],**common)
     return outputs
 
 
-def build(camera):
+def build(camera, pump=None):
+    pump = pump if pump is not None else PreviewPump(camera)
     common = dict(concurrency_id="workspace",concurrency_limit=1)
     with gr.Blocks(title="Parda",analytics_enabled=False,fill_width=True,delete_cache=(3600,3600)) as demo:
         with gr.Row(elem_id="parda-shell"):
@@ -268,32 +287,34 @@ def build(camera):
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as videos:
                     video_workspace(common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as live:
-                    live_outputs = camera_workspace(camera,"document",common)
+                    live_outputs = camera_workspace(camera,pump,"document",common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as presenter:
-                    presenter_outputs = camera_workspace(camera,"presenter",common)
+                    presenter_outputs = camera_workspace(camera,pump,"presenter",common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as model:
                     title("Model","Document risk assessment")
                     gr.HTML(report_html())
         def navigate(page):
-            camera.stop()
+            pump.stop()
             return (*[gr.Column(visible=page==name) for name in PAGES],
                     EMPTY,"Ready",gr.Timer(active=False),EMPTY,"Ready",gr.Timer(active=False))
         nav.change(navigate,nav,[images,videos,live,presenter,model,*live_outputs,*presenter_outputs],
                    show_progress="hidden",**common)
-        demo.unload(camera.stop)
+        demo.unload(pump.stop)
     return demo
 
 
 def main():
     presenter = PresenterSession(FaceDetector(FACE_MODEL),FaceComparison())
-    camera = CameraSession(presenter,document=LiveDocument(presenter.faces,TextDetector(allow_unresolved=True)))
-    demo = build(camera)
+    capture_factory = cv2.VideoCapture if os.environ.get('PARDA_LEGACY_CAMERA') == '1' else LatestCapture
+    camera = CameraSession(presenter,capture_factory=capture_factory,document=LiveDocument(presenter.faces,TextDetector(allow_unresolved=True)))
+    pump = PreviewPump(camera)
+    demo = build(camera,pump)
     try:
         demo.queue().launch(server_name="127.0.0.1",server_port=7860,share=False,inbrowser=True,
                             theme=make_theme(),css=(ROOT/"static/ui.css").read_text(encoding="utf-8"),
                             favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[],max_file_size="150mb")
     finally:
-        camera.stop()
+        pump.stop()
 
 
 if __name__ == "__main__":

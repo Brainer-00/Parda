@@ -195,3 +195,6 @@ python -m web.app
 ```
 
 Open http://127.0.0.1:7860 if the browser does not open. Use one local browser tab. Start the camera; all detected faces are initially concealed. Check the consent box while alone and facing the camera, then select Enroll me now. Clear authorization or Stop camera to revoke. No raw preview, recording or audio; only processed preview frames are sent to the browser. Close the tab or stop the server when done. The app is not a virtual camera or a privacy guarantee. Initial camera tab only; document/video tabs pending. Native browser and camera verification pending.
+
+### Live document preview
+Select document in the Live camera tab and press Start camera. Use a fictional card close to the camera, held steady. Requests 1280x720 and samples at a nominal two-second interval. Public policy masks supported detected fields and faces. Empty sensitive-text findings or unresolved labels withhold the sample. No recording, no raw preview, no live ANN claim. Inspect every provisional result. Stop camera before leaving. Switching modes via Start clears enrollment. No new packages.

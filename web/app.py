@@ -12,6 +12,8 @@ import gradio as gr
 from parda.camera import CameraSession
 from parda.faces import FaceDetector
 from parda.presenter import FaceComparison, PresenterSession
+from parda.live_document import LiveDocument
+from parda.text import TextDetector
 
 EMPTY = '<div style="padding:3rem;text-align:center">No preview — camera stopped or awaiting a processed frame.</div>'
 
@@ -28,15 +30,18 @@ def preview_html(image):
 def build(camera):
     with gr.Blocks(title="Parda | Local Privacy Lab", analytics_enabled=False) as demo:
         gr.Markdown("# Parda\nLocal visual privacy · Research prototype")
-        with gr.Tab("Live presenter"):
+        with gr.Tab("Live camera"):
             gr.Markdown("**Local preview only.** Start with all detected faces concealed. "
                         "Only explicitly enroll yourself while alone and facing the camera. "
-                        "Missed faces and false matches remain possible. No audio or recording.")
+                        "Missed faces and false matches remain possible. No audio or recording. "
+                        "Document mode is a slower local review preview: hold a fictional card steady. "
+                        "No live ANN claim.")
             with gr.Row():
                 with gr.Column(scale=2):
                     preview = gr.HTML(EMPTY)
                     status = gr.Textbox(label="Session / governance", interactive=False)
                 with gr.Column(scale=1):
+                    mode = gr.Radio(["presenter", "document"], value="presenter", label="Camera mode (applied on Start)")
                     index = gr.Dropdown(["0", "1", "2"], value="0", label="Camera index")
                     start_btn = gr.Button("Start camera", variant="primary")
                     consent = gr.Checkbox(label="I consent to my face being retained in this local session", value=False)
@@ -45,10 +50,12 @@ def build(camera):
                     stop_btn = gr.Button("Stop camera", variant="stop")
             timer = gr.Timer(.25, active=False)
 
-            def start(index):
+            def start(index, mode):
                 try:
-                    camera.start(int(index))
-                    return EMPTY, "Camera started; all detected faces concealed.", gr.Timer(active=True), False
+                    camera.start(int(index), mode=mode)
+                    message = ("Document mode: awaiting OCR; local review only." if mode == "document"
+                               else "Camera started; all detected faces concealed.")
+                    return EMPTY, message, gr.Timer(value=2.0 if mode == "document" else .25, active=True), False
                 except Exception as error:
                     camera.stop()
                     return EMPTY, f"Camera stopped ({type(error).__name__}). Check access.", gr.Timer(active=False), False
@@ -58,15 +65,20 @@ def build(camera):
                     return EMPTY, "Camera stopped.", gr.Timer(active=False)
                 try:
                     result, ms = camera.next_frame()
-                    status_text = (f"{result.action} | enrolled={camera.presenter.enrolled} | "
-                                   f"detected={result.detected}, retained={result.retained}, "
-                                   f"masked={result.masked} | processing {ms:.1f} ms")
+                    if camera.mode == "document":
+                        status_text = f"{result.status} | processing {ms:.1f} ms | sampled preview"
+                    else:
+                        status_text = (f"{result.action} | enrolled={camera.presenter.enrolled} | "
+                                       f"detected={result.detected}, retained={result.retained}, "
+                                       f"masked={result.masked} | processing {ms:.1f} ms")
                     return preview_html(result.image), status_text, gr.skip()
                 except Exception as error:
                     camera.stop()
                     return EMPTY, f"Processing stopped ({type(error).__name__}); no raw fallback.", gr.Timer(active=False)
 
             def enroll(confirmed):
+                if camera.mode != "presenter":
+                    return EMPTY, "Enrollment is unavailable in document mode.", False
                 try:
                     camera.enroll(consent=confirmed)
                     return EMPTY, "Reference enrolled. Wait for the next processed frame.", False
@@ -82,7 +94,7 @@ def build(camera):
                 return EMPTY, "Camera stopped; authorization cleared.", gr.Timer(active=False), False
 
             common = dict(concurrency_id="camera", concurrency_limit=1)
-            start_btn.click(start, index, [preview, status, timer, consent], **common)
+            start_btn.click(start, [index, mode], [preview, status, timer, consent], **common)
             timer.tick(tick, None, [preview, status, timer], show_progress="hidden", **common)
             enroll_btn.click(enroll, consent, [preview, status, consent], **common)
             clear_btn.click(clear, None, [preview, status, consent], **common)
@@ -94,7 +106,7 @@ def build(camera):
 def main():
     presenter = PresenterSession(
         FaceDetector(Path("models/face_detection_yunet_2026may.onnx")), FaceComparison())
-    camera = CameraSession(presenter)
+    camera = CameraSession(presenter, document=LiveDocument(presenter.faces, TextDetector()))
     demo = build(camera)
     try:
         demo.queue().launch(server_name="127.0.0.1", server_port=7860, share=False, inbrowser=True)

@@ -113,3 +113,26 @@ def test_restart_releases_old_camera():
     c.enroll(consent=True)
     c.start()
     assert not old.opened and c.active and not c.presenter.enrolled
+
+
+def test_document_mode_clears_enrollment():
+    c = CameraSession(Presenter(), Capture, document=Presenter())
+    c.start()
+    c.enroll(consent=True)
+    c.start(mode="document")
+    assert not c.presenter.enrolled
+    with pytest.raises(ValueError):
+        c.enroll(consent=True)
+    c.document.process = lambda image: SimpleNamespace(image=np.full_like(image, 42))
+    result, _ = c.next_frame()
+    assert np.all(result.image == 42)
+    c.stop()
+
+
+def test_unavailable_document_mode_stops_camera():
+    c = camera()
+    c.start()
+    cap = c.capture
+    with pytest.raises(ValueError):
+        c.start(mode="document")
+    assert not c.active and not cap.opened

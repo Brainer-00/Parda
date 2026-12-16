@@ -7,8 +7,10 @@ import numpy as np
 
 
 class CameraSession:
-    def __init__(self, presenter, capture_factory=cv2.VideoCapture):
+    def __init__(self, presenter, capture_factory=cv2.VideoCapture, *, document=None):
         self.presenter = presenter
+        self.document = document
+        self.mode = "presenter"
         self.capture_factory = capture_factory
         self.capture = None
         self.lock = RLock()
@@ -17,15 +19,18 @@ class CameraSession:
     def active(self):
         return self.capture is not None
 
-    def start(self, index=0):
+    def start(self, index=0, *, mode="presenter"):
         with self.lock:
             self.stop()
+            if mode not in {"presenter", "document"} or (mode == "document" and self.document is None):
+                raise ValueError("Unavailable camera mode")
+            self.mode = mode
             try:
                 self.capture = self.capture_factory(index)
                 if not self.capture.isOpened():
                     raise ValueError("Camera could not be opened")
-                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280 if mode == "document" else 640)
+                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if mode == "document" else 480)
             except Exception:
                 self.stop()
                 raise
@@ -46,14 +51,17 @@ class CameraSession:
             self.stop()
             raise ValueError("Camera frame unavailable")
         h, w = frame.shape[:2]
-        if max(h, w) > 640:
-            scale = 640 / max(h, w)
+        limit = 1280 if self.mode == "document" else 640
+        if max(h, w) > limit:
+            scale = limit / max(h, w)
             frame = cv2.resize(frame, (max(1, round(w*scale)), max(1, round(h*scale))))
         return frame
 
     def enroll(self, *, consent):
         with self.lock:
             self.presenter.clear()
+            if self.mode != "presenter":
+                raise ValueError("Enrollment only available in presenter mode")
             if consent is not True:
                 raise ValueError("Explicit consent required")
             try:
@@ -71,7 +79,8 @@ class CameraSession:
             start = perf_counter()
             try:
                 frame = self._read()
-                result = self.presenter.process(frame)
+                processor = self.document if self.mode == "document" else self.presenter
+                result = processor.process(frame)
                 if (result.image.shape != frame.shape or result.image.dtype != np.uint8
                         or np.shares_memory(result.image, frame)):
                     raise ValueError("Invalid protected preview")

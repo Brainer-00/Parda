@@ -185,3 +185,13 @@ Both detectors still run on every frame. Short-gap motion matching may preserve 
 
 
 Tracking now excludes oversized regions from propagation (area above 1% of frame, subject to a 1024-square-pixel minimum allowance, or either dimension above 25% of the frame). Fresh detections still receive masks. This limits prolonged false masks in wide scenes but may reduce continuity for close objects. It does not correct fresh false positives or guarantee redaction.
+
+## First local browser tab: live presenter
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pip check
+python -m web.app
+```
+
+Open http://127.0.0.1:7860 if the browser does not open. Use one local browser tab. Start the camera; all detected faces are initially concealed. Check the consent box while alone and facing the camera, then select Enroll me now. Clear authorization or Stop camera to revoke. No raw preview, recording or audio; only processed preview frames are sent to the browser. Close the tab or stop the server when done. The app is not a virtual camera or a privacy guarantee. Initial camera tab only; document/video tabs pending. Native browser and camera verification pending.

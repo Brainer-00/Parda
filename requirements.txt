@@ -5,3 +5,6 @@ numpy==2.5.5
 pytest==9.2.0
 rapidocr==3.10.1
 onnxruntime==1.32.0
+
+# Local browser interface (initial webcam tab)
+gradio==6.33.0

@@ -5,7 +5,7 @@ Status: proposed. IDs identify requirements for implementation and testing.
 | ID | Requirement | Priority / acceptance |
 | --- | --- | --- |
 | F01 | Load a JPG/PNG; output a separate raster image. | Must; input unchanged. |
-| F02 | Process a short supported MP4 and export a playable redacted file. | CFR surveillance implementation added; native playback, dimensions and independent audio verification pending. |
+| F02 | Process a short supported MP4 and export a playable redacted file. | Initial native CFR export passed built-in frame/FPS checks; visual playback and independent audio verification pending. |
 | F03 | Acquire frames from the built-in camera and display processed output. | Must; stop releases camera; errors do not display raw frames. |
 | F04 | Detect faces and evaluate a pretrained vehicle plate detector. | Initial native face and Pakistani plate fixtures passed separately; moving/held-out evaluation pending. Dedicated whole-card detection is deferred. |
 | F05 | Detect OCR text regions and classify Pakistani phone/CNIC patterns, email and configured student ID formats. | Must; test split tokens, punctuation, invalid numbers and look-alikes. |
@@ -17,7 +17,7 @@ Status: proposed. IDs identify requirements for implementation and testing.
 | F11 | Stop output or show a placeholder on a known pipeline failure; no raw-frame fallback. | Must; inject detector errors and verify behavior. |
 | F12 | Offer optional external protected feed/virtual camera. | Deferred. |
 | F13 | Preserve supported field labels and conceal sensitive values. | Provisional implementation; native OCR and pixel coverage verification pending. Withhold or mask the whole line if uncertain. |
-| F14 | Offer consent-based local session face allowlisting. | Target; conceal other detected faces and uncertain matches; no persistent biometric profiles; evaluate false acceptance and rejection. |
+| F14 | Offer consent-based local session face allowlisting. | Experimental still-image session implemented; native comparison, false acceptance/rejection and live camera verification pending. |
 | F15 | Train a small ANN for self-assessment and apply risk-based governance. | Must; use actual annotated redaction outcomes and held-out evaluation. |
 
 ## Quality and operational requirements

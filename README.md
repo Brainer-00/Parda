@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 108 local tests passed. Short-video surveillance export is implemented pending local verification; processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI proceed branch verified; withholding demonstration pending. Pretrained plate detection passed an initial native Pakistani plate still-image check; consent-based presenter mode remains planned. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 108 local tests passed. Short-video surveillance export completed an initial native run; visual coverage and audio review pending; processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI proceed branch verified; withholding demonstration pending. Pretrained plate detection passed an initial native Pakistani plate still-image check; experimental presenter still-image comparison is implemented pending native verification. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -126,3 +126,13 @@ python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-public-v1.mp4
 ```
 
 Every decoded frame runs face and plate detection; no document OCR or ANN. Zero-detection frames become black placeholders, preserving nominal CFR duration. Known errors stop export. Video-only MP4 encoding does not copy audio; output is decoded before publication to check frame count, dimensions and FPS. Review the entire video and verify audio absence separately. Limits: 60 seconds, 1800 frames, 60 FPS, at most 1920x1080 pixels, even dimensions. Variable-frame-rate timing is not supported. Same-directory hard-link publication requires a compatible filesystem (e.g. NTFS). No new dependency.
+
+## Presenter session feasibility
+
+See [SFace model setup](models/README.md#presenter-comparison-experimental). Use a local consenting presenter's clear reference photo and a separate authorized test photo:
+
+```powershell
+python -m parda.presenter_demo local/presenter.jpg local/presenter-test.jpg outputs/presenter-v1.png --confirm-consent
+```
+
+Only one eligible confident match may remain visible; all other detected faces are masked. Ambiguous matches and comparison errors conceal faces. No persistent enrollment or biometric database. No document OCR or ANN in this mode. Review every output; this is not identity authentication and native comparison is not yet verified.

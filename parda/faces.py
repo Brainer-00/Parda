@@ -17,13 +17,20 @@ class FaceDetector:
             str(model_path), "", (320, 320), threshold, 0.3, 5000
         )
 
-    def detect(self, image: np.ndarray) -> list[Region]:
+    def landmarks(self, image: np.ndarray) -> np.ndarray:
+        """Transient YuNet rows: box, five landmarks, confidence."""
         height, width = image.shape[:2]
         self.model.setInputSize((width, height))
         _, detections = self.model.detect(image)
         if detections is None:
-            return []
+            return np.empty((0, 15), dtype=np.float32)
+        rows = np.asarray(detections, dtype=np.float32)
+        if rows.ndim != 2 or rows.shape[1] != 15 or not np.isfinite(rows).all():
+            raise ValueError("Invalid YuNet output")
+        return rows
+
+    def detect(self, image: np.ndarray) -> list[Region]:
         return [
             Region("face", *map(float, row[:4]), float(row[-1]))
-            for row in detections
+            for row in self.landmarks(image)
         ]

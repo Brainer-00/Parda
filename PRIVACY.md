@@ -40,3 +40,7 @@ Only fictional or explicitly authorized sample data may be used for development.
 ## Changes
 
 Update this notice whenever storage, processing, sharing, logging or dependency behavior changes. Release documentation must reflect tested behavior, not planned behavior.
+
+## Experimental presenter session
+
+Explicit consent is required before enrolling a single clear face. A reference embedding exists in process memory only and is cleared on session reset or CLI exit. No embedding, identity name, score or reference image is logged or intentionally persisted by the application. The operator controls original reference files and exported media. Memory erasure is best effort; OS caches and crash dumps are outside this guarantee. Matching is experimental and can wrongly retain or conceal faces. No identity authentication or liveness detection is provided.

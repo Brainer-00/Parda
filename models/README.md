@@ -36,3 +36,14 @@ Write-Host "Plate model SHA-256: $actual"
 Model card declares Apache-2.0; see THIRD_PARTY.md for remaining provenance review. No external weights are committed. The native model contract and Pakistani-plate performance still require local verification.
 
 Windows download verification: SHA-256 `e5350bb2152eb44fa129b2438d1e39bbbf3c27accfe51cd893ce6e17d028d0b9` matched the pinned manifest. Native diagnostic confirmed symbolic batch/spatial input dimensions and (1, 8400, 6) output at the adapter's fixed 640px inference size. Full CLI retest remains pending.
+
+## Presenter comparison (experimental)
+
+OpenCV Zoo SFace (MobileFaceNet, Apache-2.0 model directory): https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface. Download locally, verify the upstream Git LFS SHA-256; do not commit the weights.
+
+```powershell
+Invoke-WebRequest "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx" -OutFile "models/face_recognition_sface_2021dec.onnx"
+Get-FileHash models/face_recognition_sface_2021dec.onnx -Algorithm SHA256
+```
+
+Expected SHA-256: `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`. Native OpenCV 5.x compatibility remains pending. Upstream training data provenance requires review before release.

@@ -19,3 +19,8 @@ Ultralytics has AGPL and commercial licensing options; if selected, review oblig
 The face-only CLI uses OpenCV and NumPy; pytest is used for synthetic unit tests. Candidate package versions are recorded in requirements.txt and pending full verification. YuNet's 2026 May dynamic-input ONNX artifact is downloaded separately from OpenCV Zoo, whose YuNet directory uses the MIT license (see models/README.md). No external weights or sample face photographs are redistributed in the repository.
 
 RapidOCR and ONNX Runtime are added for the OCR feasibility check; model assets are fetched by the dependency during setup rather than redistributed. Confirm exact model provenance and terms before packaging a release. The sample generator creates synthetic text locally.
+
+## Plate feasibility candidate
+
+- Code reference: https://github.com/faisalthaheem/open-lpr (Apache-2.0). Model card: https://huggingface.co/faisalthaheem/open-lpr-models (Apache-2.0 stated for weights). Use only the detector `plate_yolox_tiny_640.onnx`, pinned upstream revision `detector-2026.10.1`; no recognition model. Source contract: `lpr_app/pipeline/stages/detect.py` (RGB float32 raw 0–255, centered 640 letterbox, decoded center/size and confidence output). Parda implements its own adapter. Dataset provenance and underlying rights require further review; do not redistribute external weights or training images. Local performance not yet verified.
+- Open Image Models YOLOv9-tiny was considered; its code is MIT but separate plate-weight terms were not established in this review. Not adopted.

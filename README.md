@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 90 local tests passed. Short-video processing, processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI verification remains pending. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 90 local tests passed. Short-video processing, processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); trained JSON artifacts are bundled and reference-score parity was independently verified; Windows CLI proceed branch verified; withholding demonstration pending. Pretrained plate still-image feasibility is implemented, pending native testing; consent-based presenter mode remains planned. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -106,3 +106,13 @@ python -m parda.image_demo local/identity-test.png outputs/identity-risk-v1.png 
 ```
 
 The experimental gate withholds export if the ANN or rule flags risk. It rejects custom policies and detected portraits rather than claiming an evaluated score outside its domain. No output file is expected for a withheld result. The original CLI without this option remains an ungoverned feasibility check, not a privacy guarantee.
+
+## Surveillance still-image test
+
+Follow [plate model setup](models/README.md#plate-detector-experimental), then put an authorized vehicle photo in `local/plate-test.jpg` and run:
+
+```powershell
+python -m parda.surveillance_demo local/plate-test.jpg outputs/plate-public-v1.png
+```
+
+Public mode masks detected faces and plate candidates, not text. No plate characters are recognized; no ANN score is claimed. Plate candidate counts can include overlapping boxes. Review the image for every visible plate and face; no output when neither detector finds anything or on known error. Video integration is not yet implemented.

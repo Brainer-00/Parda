@@ -18,3 +18,19 @@ Original artifact SHA-256:
 - document_risk_report.json: `dceb2efa07c83ff186bb1b2ff62d3fbedb843014371976dbf30a01b7844ccc97`
 
 Independent NumPy parity max absolute error: 4.32e-8 across five exported probes. This verifies numerical consistency, not privacy accuracy. Project licensing remains under review.
+
+## Plate detector (experimental)
+
+Download only the detector and the upstream manifest from the pinned model revision. Verify the SHA-256 against the manifest before inference. From PowerShell:
+
+```powershell
+$base = "https://huggingface.co/faisalthaheem/open-lpr-models/resolve/detector-2026.10.1"
+Invoke-WebRequest "$base/manifest.json" -OutFile "local/plate-manifest.json"
+Invoke-WebRequest "$base/onnx/plate_yolox_tiny_640.onnx" -OutFile "models/plate_yolox_tiny_640.onnx"
+$expected = (Get-Content local/plate-manifest.json -Raw | ConvertFrom-Json).artifacts.'plate_yolox_tiny_640.onnx'.sha256
+$actual = (Get-FileHash models/plate_yolox_tiny_640.onnx -Algorithm SHA256).Hash
+if (-not $expected -or $actual -ne $expected) { Remove-Item models/plate_yolox_tiny_640.onnx; throw "Plate model checksum mismatch" }
+Write-Host "Plate model SHA-256: $actual"
+```
+
+Model card declares Apache-2.0; see THIRD_PARTY.md for remaining provenance review. No external weights are committed. The native model contract and Pakistani-plate performance still require local verification.

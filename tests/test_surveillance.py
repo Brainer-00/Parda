@@ -1,0 +1,81 @@
+import numpy as np
+import pytest
+
+from parda.plates import prepare, decode
+from parda.redaction import Region
+from parda.surveillance import process_surveillance
+
+
+def test_letterbox_rgb_raw_pixels():
+    image = np.full((320, 640, 3), [10, 20, 30], np.uint8)
+    tensor, scale, pad = prepare(image)
+    assert tensor.shape == (1, 3, 640, 640) and tensor.dtype == np.float32
+    assert scale == (1, 1) and pad == (0, 160)
+    assert np.array_equal(tensor[0, :, 200, 100], [30, 20, 10])
+    assert np.all(tensor[0, :, 0, 0] == 114)
+
+
+def test_plate_coordinate_mapping_and_confidence():
+    output = np.zeros((1, 8400, 6), np.float32)
+    output[0, 0] = [200, 260, 100, 20, .8, .9]
+    output[0, 1] = [300, 260, 100, 20, .1, .9]
+    region, = decode(output, (320, 640, 3), (1, 1), (0, 160))
+    assert (region.x, region.y, region.width, region.height) == (150, 90, 100, 20)
+    assert region.category == "license_plate"
+    assert region.confidence == pytest.approx(.72)
+
+
+def test_plate_clips_and_keeps_overlaps():
+    output = np.zeros((1, 8400, 6), np.float32)
+    output[0, 0] = [5, 20, 30, 20, .9, .9]
+    output[0, 1] = [10, 20, 30, 20, .9, .9]
+    regions = decode(output, (320, 640, 3), (1, 1), (0, 0))
+    assert len(regions) == 2 and regions[0].x == 0 and regions[0].width == 20
+
+
+@pytest.mark.parametrize("bad", ["shape", "nan", "confidence", "geometry"])
+def test_invalid_model_output_stops(bad):
+    output = np.zeros((1, 8400, 6), np.float32)
+    if bad == "shape":
+        output = output[:, :2]
+    elif bad == "nan":
+        output[0, 0, 0] = np.nan
+    elif bad == "confidence":
+        output[0, 0, 4] = 1.1
+    else:
+        output[0, 0] = [20, 20, -2, 10, .9, .9]
+    with pytest.raises(ValueError):
+        decode(output, (320, 640, 3), (1, 1), (0, 0))
+
+
+class Stub:
+    def __init__(self, regions):
+        self.regions = regions
+
+    def detect(self, image):
+        return self.regions
+
+
+def test_surveillance_masks_both_categories_and_preserves_source():
+    image = np.full((100, 100, 3), 255, np.uint8)
+    result = process_surveillance(image, Stub([Region("face", 10, 10, 20, 20, .9)]),
+                                  Stub([Region("license_plate", 60, 70, 20, 10, .9)]))
+    assert result.action == "proceed_with_review"
+    assert result.face_count == result.plate_candidates == 1
+    assert np.all(result.image[10:30, 10:30] == 0)
+    assert np.all(result.image[70:80, 60:80] == 0)
+    assert np.all(image == 255)
+
+
+def test_no_detections_withholds():
+    image = np.full((100, 100, 3), 255, np.uint8)
+    result = process_surveillance(image, Stub([]), Stub([]))
+    assert result.image is None and result.action == "withhold_no_detections"
+
+
+def test_detector_failure_propagates():
+    class Broken:
+        def detect(self, image):
+            raise RuntimeError("test")
+    with pytest.raises(RuntimeError):
+        process_surveillance(np.zeros((10, 10, 3), np.uint8), Stub([]), Broken())

@@ -1,0 +1,157 @@
+{
+  "schema": "document-text-v1",
+  "threshold": 0.3347865641117096,
+  "metrics": {
+    "validation": {
+      "ann": {
+        "n": 20,
+        "tn": 2,
+        "fp": 16,
+        "fn": 0,
+        "tp": 2,
+        "failure_recall": 1.0,
+        "false_safe_rate": 0.0,
+        "hold_precision": 0.1111111111111111,
+        "proceed_coverage": 0.1,
+        "residual_risk_among_proceeded": 0.0
+      },
+      "rule": {
+        "n": 20,
+        "tn": 14,
+        "fp": 4,
+        "fn": 2,
+        "tp": 0,
+        "failure_recall": 0.0,
+        "false_safe_rate": 1.0,
+        "hold_precision": 0.0,
+        "proceed_coverage": 0.8,
+        "residual_risk_among_proceeded": 0.125
+      },
+      "combined": {
+        "n": 20,
+        "tn": 1,
+        "fp": 17,
+        "fn": 0,
+        "tp": 2,
+        "failure_recall": 1.0,
+        "false_safe_rate": 0.0,
+        "hold_precision": 0.10526315789473684,
+        "proceed_coverage": 0.05,
+        "residual_risk_among_proceeded": 0.0
+      }
+    },
+    "test": {
+      "ann": {
+        "n": 20,
+        "tn": 3,
+        "fp": 15,
+        "fn": 0,
+        "tp": 2,
+        "failure_recall": 1.0,
+        "false_safe_rate": 0.0,
+        "hold_precision": 0.11764705882352941,
+        "proceed_coverage": 0.15,
+        "residual_risk_among_proceeded": 0.0
+      },
+      "rule": {
+        "n": 20,
+        "tn": 16,
+        "fp": 2,
+        "fn": 1,
+        "tp": 1,
+        "failure_recall": 0.5,
+        "false_safe_rate": 0.5,
+        "hold_precision": 0.3333333333333333,
+        "proceed_coverage": 0.85,
+        "residual_risk_among_proceeded": 0.058823529411764705
+      },
+      "combined": {
+        "n": 20,
+        "tn": 3,
+        "fp": 15,
+        "fn": 0,
+        "tp": 2,
+        "failure_recall": 1.0,
+        "false_safe_rate": 0.0,
+        "hold_precision": 0.11764705882352941,
+        "proceed_coverage": 0.15,
+        "residual_risk_among_proceeded": 0.0
+      }
+    }
+  },
+  "counts": [
+    {
+      "split": "test",
+      "status": "processed",
+      "count": 20
+    },
+    {
+      "split": "train",
+      "status": "processed",
+      "count": 56
+    },
+    {
+      "split": "validation",
+      "status": "processed",
+      "count": 20
+    }
+  ],
+  "epochs": 16,
+  "loss": {
+    "loss": [
+      0.7234794497489929,
+      0.7085170745849609,
+      0.6965581774711609,
+      0.6854540109634399,
+      0.6749181747436523,
+      0.664950430393219,
+      0.6555303335189819,
+      0.6465750932693481,
+      0.638150691986084,
+      0.6306215524673462,
+      0.6235836744308472,
+      0.6167898178100586,
+      0.6099172830581665,
+      0.6033660173416138,
+      0.5970125794410706,
+      0.5909267067909241
+    ],
+    "val_loss": [
+      0.6051889657974243,
+      0.6102073192596436,
+      0.6148782968521118,
+      0.6195222735404968,
+      0.6240626573562622,
+      0.6282285451889038,
+      0.6320620775222778,
+      0.6356145739555359,
+      0.6385200619697571,
+      0.6410528421401978,
+      0.64319908618927,
+      0.6451064348220825,
+      0.6466293931007385,
+      0.6477299928665161,
+      0.6483671069145203,
+      0.6484659910202026
+    ]
+  },
+  "class_weight": {
+    "0": 0.5833333333333334,
+    "1": 3.5
+  },
+  "class_counts": {
+    "train": [
+      48,
+      8
+    ],
+    "validation": [
+      18,
+      2
+    ],
+    "test": [
+      18,
+      2
+    ]
+  },
+  "tensorflow_version": "2.21.0"
+}

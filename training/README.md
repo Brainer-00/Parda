@@ -13,7 +13,7 @@ The label is 1 if any required value's annotated glyph footprint is not complete
 
 The shared eight-feature schema is `document-text-v1`. Empty OCR has zero confidence, height and line count; no findings is not evidence of safety. Initial OCR confidence is recorded even for unclassified lines; retries count attempts. All normalization is fit on training only. The rule baseline holds low-confidence, retried or empty results.
 
-Open [document_risk.ipynb](document_risk.ipynb) in Colab, upload only the generated numeric CSV, and execute the cells. The notebook trains 8→16→8→1 (289 parameters), compares the rule baseline on validation/test, chooses the threshold on validation only, and exports candidate JSON weights and a non-content evaluation report. Do not upload actual documents. NumPy inference, parity checks and experimental CLI governance are implemented; actual trained artifact verification remains pending. Report the results even if the ANN performs worse than the rule.
+Open [document_risk.ipynb](document_risk.ipynb) in Colab, upload only the generated numeric CSV, and execute the cells. The notebook trains 8→16→8→1 (289 parameters), compares the rule baseline on validation/test, chooses the threshold on validation only, and exports candidate JSON weights and a non-content evaluation report. Do not upload actual documents. NumPy inference, parity checks and experimental CLI governance are implemented; independent NumPy parity for the bundled trained artifact passed; Windows CLI execution remains pending. Report the results even if the ANN performs worse than the rule.
 
 ## First verified collection
 
@@ -21,7 +21,7 @@ At commit 91f4071, 75 local tests passed and all 96 samples were processed: trai
 
 ## Verify local inference
 
-Download the two exported JSON files from Colab and place them in `models/`. The weights are not bundled yet.
+The first reviewed trained weights and report are bundled in `models/`. For future experiments, download the exported JSON files from Colab to a separate local path and review before replacing the bundled artifact.
 
 ```powershell
 python -m pytest -q

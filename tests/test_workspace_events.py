@@ -52,7 +52,7 @@ class Detector:
 @pytest.fixture
 def workspace(monkeypatch, tmp_path):
     monkeypatch.setattr(services, "FaceDetector", lambda *_: Detector([]))
-    monkeypatch.setattr(services, "TextDetector", lambda: Detector([Region("phone", 10, 10, 20, 10, .99)]))
+    monkeypatch.setattr(services, "TextDetector", lambda **_: Detector([Region("phone", 10, 10, 20, 10, .99)]))
     monkeypatch.setattr(services, "RTDETRPlateDetector", lambda: Detector([Region("license_plate", 35, 24, 20, 10, .9)]))
     monkeypatch.setattr(app, "output_path", lambda suffix: tmp_path / ("redacted" + suffix))
     demo = app.build(SimpleNamespace(stop=lambda: None))
@@ -76,7 +76,7 @@ def test_image_events_deliver_file_and_preview(workspace, tmp_path, mode):
 
 
 def test_withheld_image_events_show_reason_without_export(workspace, tmp_path, monkeypatch):
-    monkeypatch.setattr(services,"TextDetector",lambda:Detector([]))
+    monkeypatch.setattr(services,"TextDetector",lambda **_:Detector([]))
     source = tmp_path / "source.png"
     assert cv2.imwrite(str(source), np.full((48,64,3),200,np.uint8))
     events = call(workspace, event(workspace,"process","image-result"),
@@ -101,7 +101,7 @@ def test_video_events_preserve_export(workspace,tmp_path,monkeypatch,fail_previe
     source = tmp_path/"source.mp4"
     synthetic_clip(source)
     if fail_preview:
-        def fail(*args):
+        def fail(*args, **kwargs):
             raise RuntimeError("preview failure")
         monkeypatch.setattr(app,"prepare_video_preview",fail)
     events = call(workspace,event(workspace,"process","video-result"),
@@ -218,3 +218,66 @@ def test_navigation_stops_capture_and_clears_authorization():
     finally:
         pump.stop()
         demo.close()
+
+
+def test_video_upload_replacement_cancels_inflight_and_allows_new_job(workspace,tmp_path,monkeypatch):
+    from threading import Event
+    from time import monotonic
+    entered, release, timed_out = Event(), Event(), Event()
+    source = tmp_path/"old.mp4"
+    replacement = tmp_path/"new.mp4"
+    synthetic_clip(source)
+    synthetic_clip(replacement)
+    calls = []
+    destination = tmp_path/"redacted.mp4"
+
+    class Slow:
+        def detect(self, image):
+            calls.append(1)
+            if len(calls) == 1:
+                entered.set()
+                if not release.wait(5):
+                    timed_out.set()
+                    raise RuntimeError("Test worker timeout")
+            return [Region("license_plate",35,24,20,10,.9)]
+    monkeypatch.setattr(services,"RTDETRPlateDetector",Slow)
+    run = event(workspace,"process","video-result")
+    clear = event(workspace,"clear_result","video-result")
+    assert run.queue and not clear.queue
+    assert any(run._id in d.get("cancels", []) and not d["queue"]
+               for d in workspace.config["dependencies"])
+
+    async def exercise():
+        state = SessionState(workspace)
+        inputs = [file_payload(source),"RT-DETR",False,False]
+        result = await workspace.process_api(run,inputs,state=state)
+        # Advance to the redaction stage, then wait for the detector without
+        # advancing the progress generator (which could block on this frame).
+        deadline = monotonic()+3
+        while not entered.is_set() and monotonic()<deadline:
+            result = await workspace.process_api(run,inputs,state=state,iterator=result["iterator"])
+            if "Redacting video" in str(result["data"]):
+                assert await asyncio.to_thread(entered.wait,2)
+                break
+        assert entered.is_set() and not timed_out.is_set()
+        assert result["is_generating"]
+        try:
+            cleared = await workspace.process_api(clear,[],state=state)
+            assert cleared["data"][0] is None and cleared["data"][1] is None
+            assert cleared["data"][-1]["interactive"] is True
+        finally:
+            release.set()
+        while result["is_generating"]:
+            result = await workspace.process_api(run,inputs,state=state,iterator=result["iterator"])
+            assert not result["is_generating"], "Cancelled request emitted stale UI"
+        assert not timed_out.is_set()
+        assert len(calls)==1 and not destination.exists()
+        assert not list(tmp_path.glob(".parda-video-*"))
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        release.set()
+    events = call(workspace,run,[file_payload(replacement),"RT-DETR",False,False])
+    assert destination.is_file() and events[-1][-1]["interactive"]
+    assert len(calls)==4

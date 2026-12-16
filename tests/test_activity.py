@@ -28,3 +28,28 @@ def test_stream_propagates_failure():
     assert next(stream)[0] == "progress"
     with pytest.raises(ValueError):
         next(stream)
+
+
+def test_cancellation_stops_stream_and_worker():
+    from threading import Event
+    from parda.cancellation import ProcessingCancelled
+    from web.activity import JobSlot
+    slot = JobSlot()
+    token = slot.begin()
+    exited = Event()
+    def job(emit):
+        try:
+            emit("Working")
+            token._event.wait(2)
+            token.check()
+        finally:
+            exited.set()
+    stream = stream_job(job,token)
+    assert next(stream)[0] == "progress"
+    assert slot.cancel()
+    with pytest.raises(ProcessingCancelled):
+        next(stream)
+    assert exited.is_set()
+    replacement = slot.begin()
+    slot.finish(token)
+    assert slot.cancel() and replacement.cancelled

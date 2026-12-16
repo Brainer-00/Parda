@@ -35,7 +35,7 @@ def main() -> int:
         if image is None:
             raise ValueError("Invalid input image")
         risk_model = RiskModel.load(args.risk_model) if args.risk_model is not None else None
-        result = process_image(image, FaceDetector(args.model), TextDetector(), policy)
+        result = process_image(image, FaceDetector(args.model), TextDetector(required_categories=SUPPORTED-policy.retain), policy)
         print("Policy:", policy.profile)
         print("Retained categories:", ", ".join(sorted(policy.retain)) or "none")
         for category in sorted(result.detected):

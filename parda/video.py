@@ -46,8 +46,10 @@ def frame_spec(capture):
     return fps, n, w, h
 
 
-def verify_export(path, fps, count, width, height):
+def verify_export(path, fps, count, width, height, *, check_cancel=None):
     """Decode the entire provisional export before publishing it."""
+    check = check_cancel or (lambda: None)
+    check()
     cap = cv2.VideoCapture(str(path))
     try:
         if not cap.isOpened():
@@ -56,9 +58,11 @@ def verify_export(path, fps, count, width, height):
         if not math.isfinite(actual_fps) or abs(actual_fps-fps) > .02:
             raise ValueError("Encoded frame rate differs from source")
         for _ in range(count):
+            check()
             ok, frame = cap.read()
             if not ok or frame.shape != (height, width, 3):
                 raise ValueError("Encoded video is incomplete or resized")
+        check()
         if cap.read()[0]:
             raise ValueError("Unexpected extra encoded frames")
     finally:
@@ -69,13 +73,16 @@ def export_video(source: Path, output: Path,
                  process: Callable[[np.ndarray], SurveillanceResult], *,
                  review_copy: bool = False,
                  progress: Callable[[int, int], None] | None = None,
-                 stage: Callable[[str], None] | None = None) -> VideoSummary:
+                 stage: Callable[[str], None] | None = None,
+                 check_cancel: Callable[[], None] | None = None) -> VideoSummary:
     """Process every decoded frame, preserving nominal CFR duration.
 
     By default, successful empty detections become black frames. Explicit
     local-review mode preserves those frames and marks the entire clip as
     unverified. Any processing exception or unexpected action aborts export.
     """
+    check = check_cancel or (lambda: None)
+    check()
     if source.suffix.lower() != ".mp4" or output.suffix.lower() != ".mp4":
         raise ValueError("Use MP4 input and output")
     if not source.is_file() or output.exists() or source.resolve() == output.resolve():
@@ -96,10 +103,12 @@ def export_video(source: Path, output: Path,
                 if not writer.isOpened():
                     raise ValueError("MP4 encoder unavailable")
                 for index in range(count):
+                    check()
                     ok, frame = cap.read()
                     if not ok or frame.shape != (height, width, 3) or frame.dtype != np.uint8:
                         raise ValueError("Source video ended early or changed format")
                     result = process(frame)
+                    check()
                     faces += result.face_count
                     plates += result.plate_candidates
                     if result.image is None:
@@ -134,18 +143,25 @@ def export_video(source: Path, output: Path,
                     writer.write(safe_frame)
                     if progress is not None:
                         progress(index + 1, count)
+                check()
                 if cap.read()[0]:
                     raise ValueError("Source frame count differs from metadata")
             finally:
                 writer.release()
             if stage is not None:
                 stage("Verifying video")
-            verify_export(temp, fps, count, width, height)
+            verify_export(temp, fps, count, width, height, check_cancel=check)
             if stage is not None:
                 stage("Preparing download")
             # Same-directory hard link publishes complete output without overwrite.
             # Unsupported filesystems fail closed; the temporary directory cleans up.
+            check()
             os.link(temp, output)
+            try:
+                check()
+            except BaseException:
+                output.unlink(missing_ok=True)
+                raise
     finally:
         cap.release()
     return VideoSummary(count, withheld, faces, plates, fps, width, height,

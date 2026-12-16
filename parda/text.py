@@ -5,9 +5,9 @@ import math
 
 import numpy as np
 
-from .pii import classify_line
+from .pii import FieldLabel, classify_line, field_label, OTHER_FIELD, extended_phone
 from .redaction import Region
-from .value_geometry import UnresolvedFieldError, label_boundary, value_start
+from .value_geometry import UnresolvedFieldError, value_start
 
 RETRY_THRESHOLD = 0.95
 
@@ -19,11 +19,88 @@ class OCRDiagnostics:
     min_relative_height: float = 0.0
     retries: int = 0
     unresolved: int = 0
+    layout_fields: int = 0
+
+
+@dataclass
+class OCRLine:
+    points: np.ndarray
+    text: str
+    score: float
+    chars: object
+    categories: set[str]
+    label: FieldLabel | None
+    extended: bool = False
+    recovered: bool = False
+
+    @property
+    def bounds(self):
+        left, top = self.points.min(axis=0)
+        right, bottom = self.points.max(axis=0)
+        return left, top, right, bottom
+
+
+def adjacent_values(label: OCRLine, lines: list[OCRLine]) -> list[int]:
+    """Associate nearby OCR boxes, independently of the engine's reading order.
+
+    Prefer a value beside its label, otherwise the nearest aligned box below.
+    Other field labels and known non-sensitive headers stop an association.
+    Join closely spaced fragments on the same value row, not arbitrary rows.
+    """
+    lx, ly, lr, lb = label.bounds
+    height = lb - ly
+
+    def relation(line):
+        x, y, r, b = line.bounds
+        h = max(height, b-y)
+        overlap = min(lb, b)-max(ly, y)
+        if overlap >= .45*min(height, b-y) and x >= lr-.15*h and x-lr <= 8*h:
+            return (0, max(0., x-lr))
+        aligned = abs(x-lx) <= max(1.7*h, .35*(lr-lx))
+        if label.label.categories == {"name", "phone"}:
+            aligned = lx-h <= x <= lr+h
+        if y >= lb-.12*h and y-lb <= 2.5*h and aligned:
+            return (1, max(0., y-lb) + .25*abs(x-lx))
+        return None
+
+    ranked = sorted((rank, i) for i, line in enumerate(lines)
+                    if line is not label and (rank := relation(line)) is not None)
+    if not ranked:
+        return []
+    # A label or header in the closest slot cannot be skipped to reach a
+    # different field's value.
+    def blocked(line):
+        return line.label is not None or bool(OTHER_FIELD.match(line.text))
+    first = None
+    for direction in (0, 1):
+        candidate = next((i for rank, i in ranked if rank[0] == direction), None)
+        if candidate is not None and not blocked(lines[candidate]):
+            first = candidate
+            break
+    if first is None:
+        return []
+    chosen = [first]
+    if not label.label.categories & {"name", "address"}:
+        return chosen
+    x, y, right, bottom = lines[first].bounds
+    h = bottom-y
+    fragments = sorted((line.bounds[0], i) for i, line in enumerate(lines)
+                       if i != first and line is not label
+                       and min(bottom, line.bounds[3])-max(y, line.bounds[1])
+                       >= .55*min(h, line.bounds[3]-line.bounds[1])
+                       and line.bounds[0] >= right-.1*h)
+    for start, i in fragments:
+        if start-right > 1.5*h or blocked(lines[i]):
+            break
+        chosen.append(i)
+        right = lines[i].bounds[2]
+    return chosen
 
 
 def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | None = None,
                      diagnostics: OCRDiagnostics | None = None, *,
-                     allow_unresolved: bool = False) -> list[Region]:
+                     allow_unresolved: bool = False,
+                     required_categories: frozenset[str] | None = None) -> list[Region]:
     boxes, texts, scores = result.boxes, result.txts, result.scores
     if boxes is None and texts is None and scores is None:
         return []
@@ -31,10 +108,10 @@ def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | 
         raise ValueError("Incomplete OCR result")
     if not (len(boxes) == len(texts) == len(scores)):
         raise ValueError("Inconsistent OCR result")
-    regions = []
     words = getattr(result, "word_results", None)
     if words is None or len(words) != len(texts):
         words = [None] * len(texts)
+    lines = []
     for box, text, score, chars in zip(boxes, texts, scores, words):
         points = np.asarray(box, dtype=float)
         if points.shape != (4, 2) or not np.isfinite(points).all():
@@ -42,48 +119,64 @@ def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | 
         left, top = points.min(axis=0)
         right, bottom = points.max(axis=0)
         score = float(score)
-        if not math.isfinite(score) or not 0 <= score <= 1:
-            raise ValueError("Invalid OCR confidence")
+        if not math.isfinite(score) or not 0 <= score <= 1 or right <= left or bottom <= top:
+            raise ValueError("Invalid OCR confidence or geometry")
         if diagnostics is not None:
-            relative_height = (bottom-top)/image.shape[0] if image is not None else 0.0
-            if diagnostics.line_count == 0:
-                diagnostics.min_confidence = score
-                diagnostics.min_relative_height = relative_height
-            else:
-                diagnostics.min_confidence = min(diagnostics.min_confidence, score)
-                diagnostics.min_relative_height = min(diagnostics.min_relative_height, relative_height)
+            relative_height = (bottom-top)/image.shape[0] if image is not None else 0.
+            diagnostics.min_confidence = min(diagnostics.min_confidence, score) if diagnostics.line_count else score
+            diagnostics.min_relative_height = min(diagnostics.min_relative_height, relative_height) if diagnostics.line_count else relative_height
             diagnostics.line_count += 1
-        categories = classify_line(text)
-        boundary = label_boundary(text)
-        recovered = False
-        # Retry uncertain unclassified lines at the original image resolution.
-        # Keep the original line coordinates; do not expose the recognized text.
-        if not categories and score < RETRY_THRESHOLD and retry is not None:
+        line = OCRLine(points, text, score, chars, classify_line(text), field_label(text), extended_phone(text))
+        if not line.categories and line.label is None and score < RETRY_THRESHOLD and retry is not None:
             if diagnostics is not None:
                 diagnostics.retries += 1
             for candidate, confidence in retry(points):
-                matches = classify_line(candidate)
-                if matches:
-                    categories.update(matches)
-                    recovered = True
-                    if label_boundary(candidate) is not None:
-                        boundary = label_boundary(candidate)
-                    score = max(score, float(confidence))
-        if not categories and boundary is not None:
-            if not allow_unresolved:
-                raise UnresolvedFieldError("Sensitive label without a localized value")
-            if diagnostics is not None:
-                diagnostics.unresolved += 1
+                matches, label = classify_line(candidate), field_label(candidate)
+                if matches or label:
+                    line.categories.update(matches)
+                    line.label = label or line.label
+                    line.extended |= extended_phone(candidate)
+                    line.recovered = True
+                    line.score = max(line.score, float(confidence))
+        lines.append(line)
+
+    # Resolve labels in a second pass, including labels detected after values.
+    # Give the closest candidate to a single field; a different label never
+    # inherits a value already assigned to another field.
+    associations = {}
+    for line in sorted(lines, key=lambda item: (item.bounds[1], item.bounds[0])):
+        label = line.label
+        if not label or label.has_value:
             continue
-        # Retry coordinates describe the original line, not its characters.
-        # Mixed categories also retain conservative full-line precedence.
+        candidates = adjacent_values(line, lines)
+        if candidates and all(i not in associations for i in candidates):
+            for i in candidates:
+                associations[i] = label.categories
+        else:
+            selected = required_categories is None or bool(label.categories & required_categories)
+            if selected and not allow_unresolved:
+                raise UnresolvedFieldError("Sensitive label without a localized value")
+            if selected and diagnostics is not None:
+                diagnostics.unresolved += 1
+
+    regions = []
+    for i, line in enumerate(lines):
+        label = line.label
+        if diagnostics is not None and ((label and not label.baseline) or i in associations or line.extended):
+            diagnostics.layout_fields += 1
+        if label and not label.has_value:
+            continue
+        categories = line.categories | associations.get(i, frozenset())
         cut = None
-        if boundary is not None and not recovered and len(categories) == 1:
-            cut = value_start(image, points, text, chars, score)
-        status = ("preserved" if cut is not None else "fallback") if boundary is not None else None
+        if label and not line.recovered and len(categories) == 1:
+            cut = value_start(image, line.points, line.text, line.chars, line.score)
+        status = ("preserved" if cut is not None else "fallback") if label else None
+        if i in associations:
+            status = "preserved"
+        left, top, right, bottom = line.bounds
         for category in sorted(categories):
             x = left if cut is None else cut
-            regions.append(Region(category, x, top, right-x, bottom-top, score, status))
+            regions.append(Region(category, x, top, right-x, bottom-top, line.score, status))
     return regions
 
 
@@ -101,8 +194,9 @@ def crop_line(image: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 class TextDetector:
-    def __init__(self, *, allow_unresolved=False):
+    def __init__(self, *, allow_unresolved=False, required_categories=None):
         self.allow_unresolved = allow_unresolved
+        self.required_categories = required_categories
         from rapidocr import RapidOCR
         self.engine = RapidOCR(params={"Global.log_level": "error"})
         self.last_diagnostics = None
@@ -128,6 +222,7 @@ class TextDetector:
 
         diagnostics = OCRDiagnostics()
         regions = regions_from_ocr(result, retry, image, diagnostics,
-                                   allow_unresolved=self.allow_unresolved)
+                                   allow_unresolved=self.allow_unresolved,
+                                   required_categories=self.required_categories)
         self.last_diagnostics = diagnostics
         return regions

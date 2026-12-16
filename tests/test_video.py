@@ -164,3 +164,25 @@ def test_progress_reports_each_processed_frame(clip):
     export_video(source,output,lambda frame: process_surveillance(frame,Stub([]),Stub([])),
                  review_copy=True,progress=lambda done,total:updates.append((done,total)))
     assert updates == [(1,3),(2,3),(3,3)]
+
+
+@pytest.mark.parametrize("when", ["frames","verification","publish"])
+def test_cancel_discards_partial_video(clip, when):
+    from parda.cancellation import Cancellation, ProcessingCancelled
+    source, output = clip
+    token = Cancellation()
+    seen = []
+    def process(frame):
+        seen.append(1)
+        if when == "frames" and len(seen) == 2:
+            token.cancel()
+        return process_surveillance(frame, Stub([]), Stub([]))
+    def stage(name):
+        if (when == "verification" and name == "Verifying video") or (
+                when == "publish" and name == "Preparing download"):
+            token.cancel()
+    with pytest.raises(ProcessingCancelled):
+        export_video(source,output,process,stage=stage,check_cancel=token.check)
+    assert not output.exists()
+    assert not list(output.parent.glob(".parda-video-*"))
+    assert len(seen) == (2 if when == "frames" else 3)

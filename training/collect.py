@@ -115,6 +115,9 @@ def collect(count: int, output: Path, model: Path):
             row = dict(schema=FEATURE_SCHEMA, template=template, split=split, variant=variant)
             try:
                 result = process_image(image, face, text, policy)
+                if result.ocr_diagnostics.layout_fields:
+                    # The original feature domain did not include associated fields.
+                    raise UnresolvedFieldError("Outside evaluated layout")
                 footprint = mask_map(image, result)
                 # Ensure selected raster geometry agrees with the real output.
                 if not np.all(result.image[footprint] == 0):

@@ -1,5 +1,6 @@
 """Parda workspace: images, recorded video and native live camera."""
 import base64
+from contextlib import closing
 import os
 from pathlib import Path
 from time import monotonic
@@ -12,6 +13,7 @@ import cv2
 import gradio as gr
 
 from parda.camera import CameraSession
+from parda.cancellation import ProcessingCancelled
 from parda.faces import FaceDetector
 from parda.presenter import FaceComparison, PresenterSession
 from parda.live_document import LiveDocument
@@ -20,7 +22,7 @@ from .services import (CATEGORIES, FACE_MODEL, policy_from_switches, image_job,
                        surveillance_image_job, save_image, output_path, video_job, prepare_video_preview)
 from .metrics import stats, report_html
 from .theme import make_theme
-from .activity import EMBLEM, activity_text, stream_job
+from .activity import EMBLEM, JobSlot, activity_text, stream_job
 from .preview import LatestCapture, PreviewPump
 from .icons import icon
 
@@ -70,6 +72,7 @@ def job_error(error, media):
 
 
 def image_workspace(common):
+    slot = JobSlot()
     title("Images")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3, min_width=320):
@@ -107,72 +110,92 @@ def image_workspace(common):
             download = gr.File(label="Redacted PNG", interactive=False)
 
     def process(rgb, kind, model, use_ann, *selected):
-        yield None, None, None, IDLE, "Processing…", gr.update(open=False,visible=False), gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
-        def job(emit):
-            captions = {"Preparing image": "Checking input and redaction settings",
-                        "Loading detectors": "Initializing neural models",
-                        "Detecting faces": "Locating faces and portraits",
-                        "Detecting faces and plates": "Locating sensitive regions",
-                        "Reading document text": "Recognizing sensitive fields",
-                        "Applying redaction masks": "Concealing selected regions",
-                        "Assessing disclosure risk": "Evaluating ANN and governance rules"}
-            stage = lambda name: emit(name, captions.get(name, ""))
-            if kind == DOCUMENT:
-                result, decision, allowed = image_job(rgb, selected, use_ann, stage=stage)
-                score = ("Outside domain" if decision and decision.score is None else
-                         f"{decision.score:.4f}" if decision else "Off")
-                info = stats([("Regions masked",sum(result.masked.values())),
-                              ("Latency",f"{result.face_ms+result.ocr_ms:.0f} ms"),
-                              ("ANN score",score),("Labels kept",result.labels_preserved),
-                              ("Full-line masks",result.label_fallbacks)])
-                counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
-                reason = decision.reason.replace("_"," ") if decision and decision.action=="withhold" else "No selected detections. For vehicle plates, choose Faces & number plates."
-            elif kind == SURVEILLANCE:
-                result = surveillance_image_job(rgb, model, stage=stage)
-                allowed = result.image is not None
-                info = stats([("Faces",result.face_count),("Plate candidates",result.plate_candidates),
-                              ("Latency",f"{result.face_ms+result.plate_ms:.0f} ms")])
-                counts = f"{result.face_count} faces · {result.plate_candidates} plate candidates"
-                reason = "No faces or plates detected. Review the original; no export was created."
-            else:
-                raise ValueError("Invalid image type")
-            path = None
-            if allowed:
-                emit("Preparing download", "Encoding redacted PNG")
-                path = output_path(".png")
-                save_image(result.image, path)
-            return path, info, counts, reason
+        token = slot.begin()
+        path, created, published = None, False, False
         try:
-            for event, payload in stream_job(job):
-                if event == "progress":
-                    yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
+            yield None, None, None, IDLE, "Processing…", gr.update(open=False,visible=False), gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
+            def job(emit):
+                captions = {"Preparing image": "Checking input and redaction settings",
+                            "Loading detectors": "Initializing neural models",
+                            "Detecting faces": "Locating faces and portraits",
+                            "Detecting faces and plates": "Locating sensitive regions",
+                            "Reading document text": "Recognizing sensitive fields",
+                            "Applying redaction masks": "Concealing selected regions",
+                            "Assessing disclosure risk": "Evaluating ANN and governance rules"}
+                stage = lambda name: emit(name, captions.get(name, ""))
+                if kind == DOCUMENT:
+                    result, decision, allowed = image_job(rgb, selected, use_ann, stage=stage)
+                    score = ("Outside domain" if decision and decision.score is None else
+                             f"{decision.score:.4f}" if decision else "Off")
+                    info = stats([("Regions masked",sum(result.masked.values())),
+                                  ("Latency",f"{result.face_ms+result.ocr_ms:.0f} ms"),
+                                  ("ANN score",score),("Labels kept",result.labels_preserved),
+                                  ("Full-line masks",result.label_fallbacks)])
+                    counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
+                    reason = decision.reason.replace("_"," ") if decision and decision.action=="withhold" else "No selected detections. For vehicle plates, choose Faces & number plates."
+                elif kind == SURVEILLANCE:
+                    result = surveillance_image_job(rgb, model, stage=stage)
+                    allowed = result.image is not None
+                    info = stats([("Faces",result.face_count),("Plate candidates",result.plate_candidates),
+                                  ("Latency",f"{result.face_ms+result.plate_ms:.0f} ms")])
+                    counts = f"{result.face_count} faces · {result.plate_candidates} plate candidates"
+                    reason = "No faces or plates detected. Review the original; no export was created."
                 else:
-                    path, info, counts, reason = payload
+                    raise ValueError("Invalid image type")
+                nonlocal path, created
+                if allowed:
+                    emit("Preparing download", "Encoding redacted PNG")
+                    path = output_path(".png")
+                    save_image(result.image, path)
+                    created = True
+                    token.check()
+                return path, info, counts, reason
+            with closing(stream_job(job, token)) as stream:
+                for event, payload in stream:
+                    token.check()
+                    if event == "progress":
+                        yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
+                    else:
+                        path, info, counts, reason = payload
+            token.check()
+            if path is None:
+                yield None,None,None,info,"Withheld · "+reason,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+                return
+            published = True
+            yield str(path),None,str(path),info,"Review before sharing · "+counts,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+            token.check()
+            yield gr.skip(),(rgb,str(path)),gr.skip(),gr.skip(),gr.skip(),gr.update(visible=True,open=False),gr.skip(),gr.skip(),gr.skip()
+        except ProcessingCancelled:
+            return
         except Exception as error:
-            yield None,None,None,IDLE,job_error(error, "image"),gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
-            return
-        if path is None:
-            yield None,None,None,info,"Withheld · "+reason,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
-            return
-        # Deliver the actual redacted image and download independently of the slider.
-        yield str(path),None,str(path),info,"Review before sharing · "+counts,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
-        yield gr.skip(),(rgb,str(path)),gr.skip(),gr.skip(),gr.skip(),gr.update(visible=True,open=False),gr.skip(),gr.skip(),gr.skip()
+            if not token.cancelled:
+                yield None,None,None,IDLE,job_error(error, "image"),gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+        finally:
+            token.cancel()
+            slot.finish(token)
+            if created and not published:
+                path.unlink(missing_ok=True)
 
     outputs = [result_view,compare,download,metrics,status,comparison,busy,activity,run]
-    run.click(process,[source,mode,detector,assess,*chosen],outputs,show_progress="hidden",**common)
+    run_event = run.click(process,[source,mode,detector,assess,*chosen],outputs,
+                          show_progress="hidden",trigger_mode="multiple",**common)
+    immediate = dict(queue=False, show_progress="hidden", cancels=[run_event])
     def clear_result():
+        slot.cancel()
         return None,None,None,IDLE,"Ready",gr.update(visible=False,open=False),gr.Column(visible=False),"",gr.Button(interactive=True)
     for control in [source,detector,assess,*chosen]:
-        control.input(clear_result,None,outputs,show_progress="hidden",**common)
+        control.input(clear_result,None,outputs,**immediate)
     def change_mode(kind):
         return (*clear_result(),gr.Column(visible=kind==DOCUMENT),gr.Column(visible=kind==SURVEILLANCE))
-    mode.input(change_mode,mode,[*outputs,document_settings,surveillance_settings],show_progress="hidden",**common)
+    mode.input(change_mode,mode,[*outputs,document_settings,surveillance_settings],**immediate)
     reset.click(lambda: (None,*clear_result(),DOCUMENT,"RT-DETR",False,*([True]*len(chosen)),
                          gr.Column(visible=True),gr.Column(visible=False)),
-                None,[source,*outputs,mode,detector,assess,*chosen,document_settings,surveillance_settings],**common)
+                None,[source,*outputs,mode,detector,assess,*chosen,document_settings,surveillance_settings],**immediate)
+    return slot, outputs, clear_result, run_event
 
 
 def video_workspace(common):
+    slot = JobSlot()
     title("Video")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
@@ -189,62 +212,90 @@ def video_workspace(common):
             review = gr.Checkbox(value=True,label="Continuous review copy",container=False,elem_classes=["parda-switch","parda-icon-review"])
             gr.Markdown("Faces + plates · audio removed. Review copies may contain missed details.",elem_classes=["parda-muted"])
             run = gr.Button("Process video",variant="primary",elem_classes=["parda-action","parda-btn-scan"])
+            cancel = gr.Button("Cancel processing", variant="stop", elem_classes=["parda-btn-stop"])
             reset = gr.Button("Reset",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted MP4",interactive=False)
 
     def process(path, model, track, continuous):
-        yield None,None,IDLE,"Processing…",gr.Column(visible=True),activity_text("Preparing video"),gr.Button(interactive=False)
-        def job(emit):
-            if not path:
-                raise ValueError("Select an MP4")
-            dest = output_path(".mp4")
-            last = 0.
-            def update(done,total):
-                nonlocal last
-                now = monotonic()
-                if done == 1 or done == total or now-last >= .35:
-                    emit("Redacting video",f"Frame {done:,} of {total:,}",done/total)
-                    last = now
-            captions = {"Loading detectors": "Initializing face and plate models",
-                        "Redacting video": "Processing each frame",
-                        "Verifying video": "Checking the complete encoded clip",
-                        "Preparing download": "Publishing verified file structure"}
-            summary, temporal = video_job(path,dest,model,track,continuous,update,
-                                           stage=lambda name: emit(name,captions.get(name,"")))
-            return dest, summary, temporal
+        token = slot.begin()
+        dest, created, published = None, False, False
         try:
-            for kind,payload in stream_job(job):
-                if kind == "progress":
-                    yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
-                else:
-                    dest,summary,temporal = payload
+            yield None,None,IDLE,"Processing…",gr.Column(visible=True),activity_text("Preparing video"),gr.Button(interactive=False)
+            def job(emit):
+                if not path:
+                    raise ValueError("Select an MP4")
+                nonlocal dest, created
+                dest = output_path(".mp4")
+                last = 0.
+                def update(done,total):
+                    nonlocal last
+                    now = monotonic()
+                    if done == 1 or done == total or now-last >= .35:
+                        emit("Redacting video",f"Frame {done:,} of {total:,}",done/total)
+                        last = now
+                captions = {"Loading detectors": "Initializing face and plate models",
+                            "Redacting video": "Processing each frame",
+                            "Verifying video": "Checking the complete encoded clip",
+                            "Preparing download": "Publishing verified file structure"}
+                summary, temporal = video_job(path,dest,model,track,continuous,update,
+                                               stage=lambda name: emit(name,captions.get(name,"")),
+                                               check_cancel=token.check)
+                created = True
+                return dest, summary, temporal
+            with closing(stream_job(job, token)) as stream:
+                for kind,payload in stream:
+                    token.check()
+                    if kind == "progress":
+                        yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
+                    else:
+                        dest,summary,temporal = payload
+            token.check()
             info = stats([("Frames",summary.frames),("Face detections",summary.face_detections),
                           ("Plate candidates",summary.plate_candidates),
                           ("Throughput",f"{summary.frames/max(summary.elapsed_seconds,1e-9):.2f} fps"),
                           ("Tracked frames",temporal.propagated_frames if temporal else 0),
                           ("Black frames",summary.withheld_frames)])
-        except Exception as error:
-            yield None,None,IDLE,job_error(error,"video"),gr.Column(visible=False),"",gr.Button(interactive=True)
+            # Publish only the verified export; preview failure cannot clear it.
+            published = True
+            yield None,str(dest),info,"Download ready · preparing playback",gr.Column(visible=True),activity_text("Preparing preview","Encoding browser-compatible playback"),gr.skip()
+            with TemporaryDirectory(prefix="parda-preview-") as folder:
+                try:
+                    token.check()
+                    playable = prepare_video_preview(dest,Path(folder)/"preview.mp4",summary,check_cancel=token.check)
+                except ProcessingCancelled:
+                    return
+                except Exception as error:
+                    if not token.cancelled:
+                        yield None,gr.skip(),gr.skip(),f"Download ready · preview unavailable ({type(error).__name__}). Open the MP4 locally.",gr.Column(visible=False),"",gr.Button(interactive=True)
+                    return
+                token.check()
+                yield str(playable),gr.skip(),gr.skip(),"Review the complete clip · audio removed",gr.Column(visible=False),"",gr.Button(interactive=True)
+        except ProcessingCancelled:
             return
-        # Publish the verified export first; conversion failure must not clear it.
-        yield None,str(dest),info,"Download ready · preparing playback",gr.Column(visible=True),activity_text("Preparing preview","Encoding browser-compatible playback"),gr.skip()
-        with TemporaryDirectory(prefix="parda-preview-") as folder:
-            try:
-                playable = prepare_video_preview(dest,Path(folder)/"preview.mp4",summary)
-            except Exception as error:
-                yield None,gr.skip(),gr.skip(),f"Download ready · preview unavailable ({type(error).__name__}). Open the MP4 locally.",gr.Column(visible=False),"",gr.Button(interactive=True)
-                return
-            yield str(playable),gr.skip(),gr.skip(),"Review the complete clip · audio removed",gr.Column(visible=False),"",gr.Button(interactive=True)
+        except Exception as error:
+            if not token.cancelled:
+                yield None,None,IDLE,job_error(error,"video"),gr.Column(visible=False),"",gr.Button(interactive=True)
+        finally:
+            token.cancel()
+            slot.finish(token)
+            if created and not published:
+                dest.unlink(missing_ok=True)
 
     outputs = [preview,download,metrics,status,busy,activity,run]
-    run.click(process,[source,detector,stabilize,review],outputs,show_progress="hidden",**common)
-    def clear_result():
-        return None,None,IDLE,"Ready",gr.Column(visible=False),"",gr.Button(interactive=True)
-    source.change(clear_result,None,outputs,show_progress="hidden",**common)
+    run_event = run.click(process,[source,detector,stabilize,review],outputs,
+                          show_progress="hidden",trigger_mode="multiple",**common)
+    immediate = dict(queue=False,show_progress="hidden",cancels=[run_event])
+    def clear_result(message="Ready"):
+        slot.cancel()
+        return None,None,IDLE,message,gr.Column(visible=False),"",gr.Button(interactive=True)
+    source.upload(clear_result,None,outputs,**immediate)
+    source.clear(clear_result,None,outputs,**immediate)
     for control in [detector,stabilize,review]:
-        control.input(clear_result,None,outputs,show_progress="hidden",**common)
+        control.input(clear_result,None,outputs,**immediate)
+    cancel.click(lambda: clear_result("Cancelled · ready to retry"),None,outputs,**immediate)
     reset.click(lambda: (None,*clear_result(),"RT-DETR",True,True),
-                None,[source,*outputs,detector,stabilize,review],**common)
+                None,[source,*outputs,detector,stabilize,review],**immediate)
+    return slot, outputs, clear_result, run_event
 
 
 def camera_workspace(camera, pump, mode, common):
@@ -358,9 +409,9 @@ def build(camera, pump=None):
                 nav = gr.Radio(list(PAGES),value="Images",show_label=False,elem_id="parda-nav",container=False)
             with gr.Column(scale=1,min_width=340,elem_id="parda-main"):
                 with gr.Column(elem_classes=["parda-page"]) as images:
-                    image_workspace(common)
+                    image_job_ui = image_workspace(common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as videos:
-                    video_workspace(common)
+                    video_job_ui = video_workspace(common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as live:
                     live_outputs = camera_workspace(camera,pump,"document",common)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as presenter:
@@ -368,13 +419,30 @@ def build(camera, pump=None):
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as model:
                     title("Model","Document risk assessment")
                     gr.HTML(report_html())
+        def cancel_media():
+            media = []
+            for slot, outputs, clear, _ in (image_job_ui, video_job_ui):
+                media.extend(clear() if slot.cancel() else [gr.skip()]*len(outputs))
+            return media
+
         def navigate(page):
             pump.stop()
             return (*[gr.Column(visible=page==name) for name in PAGES],
                     EMPTY,"Ready",gr.update(value=.08,active=False),EMPTY,"Ready",gr.update(value=.08,active=False))
-        nav.change(navigate,nav,[images,videos,live,presenter,model,*live_outputs,*presenter_outputs],
-                   show_progress="hidden",**common)
-        demo.unload(pump.stop)
+
+        # Cancellation bypasses the long-running inference queue. Actual page
+        # switching stays serialized with camera start/stop to prevent a hidden
+        # camera reopening after navigation.
+        nav.input(cancel_media,None,[*image_job_ui[1],*video_job_ui[1]],
+                  show_progress="hidden",queue=False,
+                  cancels=[image_job_ui[3],video_job_ui[3]]).then(
+                      navigate,nav,[images,videos,live,presenter,model,*live_outputs,*presenter_outputs],
+                      show_progress="hidden",**common)
+        def unload():
+            image_job_ui[0].cancel()
+            video_job_ui[0].cancel()
+            pump.stop()
+        demo.unload(unload)
     return demo
 
 

@@ -2,6 +2,7 @@
 from pathlib import Path
 from uuid import uuid4
 import subprocess
+from time import monotonic
 
 import cv2
 import numpy as np
@@ -59,7 +60,8 @@ def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage
     if stage is not None:
         stage("Loading detectors")
     result = process_image(image, faces if faces is not None else FaceDetector(FACE_MODEL),
-                           text if text is not None else TextDetector(), policy, stage=stage)
+                           text if text is not None else TextDetector(required_categories=SUPPORTED-policy.retain),
+                           policy, stage=stage)
     if assess and stage is not None:
         stage("Assessing disclosure risk")
     decision = assess_document(image, result, policy, model) if assess else None
@@ -89,33 +91,45 @@ def save_image(image, path):
     ok, encoded = cv2.imencode(".png", image)
     if not ok:
         raise ValueError("PNG encoding failed")
-    with path.open("xb") as stream:
-        stream.write(encoded.tobytes())
+    stream = path.open("xb")
+    try:
+        with stream:
+            stream.write(encoded.tobytes())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
-def video_job(source, destination, detector, stabilize, review, progress=None, stage=None):
+def video_job(source, destination, detector, stabilize, review, progress=None, stage=None, *, check_cancel=None):
     if detector not in {"RT-DETR", "YOLOX"}:
         raise ValueError("Unsupported detector")
     if stage is not None:
         stage("Loading detectors")
+    check = check_cancel or (lambda: None)
+    check()
     faces = FaceDetector(FACE_MODEL)
+    check()
     plates = plate_detector(detector)
+    check()
     temporal = TemporalMasks() if stabilize else None
     if stage is not None:
         stage("Redacting video")
     summary = export_video(Path(source), destination,
                            lambda frame: process_surveillance(frame, faces, plates, temporal=temporal),
-                           review_copy=review, progress=progress, stage=stage)
+                           review_copy=review, progress=progress, stage=stage, check_cancel=check)
     return summary, temporal
 
 
-def prepare_video_preview(source, destination, summary):
+def prepare_video_preview(source, destination, summary, *, check_cancel=None):
     """Encode only the verified redacted export, not the source upload.
 
     The wheel supplies FFmpeg on Windows even when the executable is not on
     PATH. The original export remains the downloadable, verified artifact.
     """
     import imageio_ffmpeg
+
+    check = check_cancel or (lambda: None)
+    check()
 
     if destination.exists() or source.resolve() == destination.resolve():
         raise ValueError("Require a new preview path")
@@ -125,9 +139,25 @@ def prepare_video_preview(source, destination, summary):
                "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                "-n", str(destination)]
     try:
-        subprocess.run(command, check=True, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, timeout=180)
-        verify_export(destination, summary.fps, summary.frames, summary.width, summary.height)
+        with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+            deadline = monotonic() + 180
+            try:
+                while process.poll() is None:
+                    check()
+                    if monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired(command, 180)
+                    try:
+                        process.wait(timeout=.1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                if process.returncode:
+                    raise subprocess.CalledProcessError(process.returncode, command)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        check()
+        verify_export(destination, summary.fps, summary.frames, summary.width, summary.height,
+                      check_cancel=check)
     except Exception:
         destination.unlink(missing_ok=True)
         raise

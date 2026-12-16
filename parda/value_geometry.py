@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from .pii import FIELD_LABELS
+from .pii import field_label
 
 
 class UnresolvedFieldError(ValueError):
@@ -11,14 +11,9 @@ class UnresolvedFieldError(ValueError):
 
 
 def label_boundary(text: str) -> int | None:
-    """Index immediately after an anchored supported label and colon."""
-    for i, char in enumerate(text):
-        if char in ":：":
-            prefix = text[:i + 1]
-            if any(pattern.search(prefix + " X") for pattern in FIELD_LABELS.values()):
-                return i + 1
-            break
-    return None
+    """Index immediately after an anchored supported label."""
+    label = field_label(text)
+    return label.boundary if label else None
 
 
 def value_start(image, points, text, words, score) -> int | None:

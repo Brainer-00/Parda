@@ -2,6 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from queue import Empty, Queue
+from threading import Lock
+
+from parda.cancellation import Cancellation
 
 EMBLEM = """<div class="parda-loading-mark" aria-hidden="true">
 <svg viewBox="0 0 100 100" fill="none">
@@ -29,22 +32,57 @@ def activity_text(stage, detail="", fraction=None):
             f'<p role="status">{note}</p>{bar}</div>')
 
 
-def stream_job(job):
-    """Yield real progress and then result; worker is joined on exit or error.
+class JobSlot:
+    """One local operator: cancel the old job before accepting a new one."""
+    def __init__(self):
+        self._lock = Lock()
+        self._current = None
 
-    Only small progress messages cross the queue. The job owns its models and
-    returns its result normally; Gradio UI updates happen in the calling thread.
-    """
+    def begin(self):
+        with self._lock:
+            if self._current is not None:
+                self._current.cancel()
+            self._current = Cancellation()
+            return self._current
+
+    def cancel(self):
+        with self._lock:
+            if self._current is not None:
+                self._current.cancel()
+                self._current = None
+                return True
+            return False
+
+    def finish(self, token):
+        with self._lock:
+            if self._current is token:
+                self._current = None
+
+
+def stream_job(job, token=None):
+    """Stream progress; closing the generator also signals the media worker."""
+    token = token or Cancellation()
     events = Queue()
+
+    def emit(stage, detail="", fraction=None):
+        token.check()
+        events.put((stage, detail, fraction))
+
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="parda-job") as pool:
-        future = pool.submit(job, lambda stage, detail="", fraction=None:
-                             events.put((stage, detail, fraction)))
-        while True:
-            try:
-                event = events.get(timeout=.1)
-            except Empty:
-                if future.done():
-                    break
-            else:
-                yield "progress", event
-        yield "result", future.result()
+        future = pool.submit(job, emit)
+        try:
+            while True:
+                token.check()
+                try:
+                    event = events.get(timeout=.1)
+                except Empty:
+                    if future.done():
+                        break
+                else:
+                    token.check()
+                    yield "progress", event
+            token.check()
+            yield "result", future.result()
+        finally:
+            if not future.done():
+                token.cancel()

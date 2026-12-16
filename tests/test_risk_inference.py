@@ -98,3 +98,16 @@ def test_nonfinite_features_rejected(tmp_path):
     model = load(tmp_path, artifact())
     with pytest.raises(ValueError):
         model.score([float("nan")]+[0]*7)
+
+
+def test_extended_layout_not_scored_by_historical_ann():
+    from parda.self_assessment import assess_document
+    from parda.text import OCRDiagnostics
+    from parda.pipeline import ProcessedImage
+    from parda.policy import Policy
+    image = np.full((20,20,3),200,np.uint8)
+    result = ProcessedImage(image,{},{"name":1},0.,0.,
+                            ocr_diagnostics=OCRDiagnostics(layout_fields=1))
+    decision = assess_document(image,result,Policy("public",frozenset()),None)
+    assert decision.action == "withhold" and decision.reason == "outside_evaluated_layout"
+    assert decision.score is None

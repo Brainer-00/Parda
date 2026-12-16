@@ -1,7 +1,9 @@
-"""Small HTML metric panels. No recognized text or identities are rendered."""
+"""Render actual model metrics with accessible SVG charts."""
 from html import escape
 import json
+import math
 from pathlib import Path
+from .icons import icon
 
 
 def stats(items):
@@ -14,28 +16,52 @@ def report_html():
     try:
         report = json.loads(Path("models/document_risk_report.json").read_text(encoding="utf-8"))
         test = report["metrics"]["test"]
-        loss = report["loss"]
-        train, val = loss["loss"], loss["val_loss"]
-        if len(train) != len(val) or len(train) < 2:
+        train, val = report["loss"]["loss"], report["loss"]["val_loss"]
+        n = len(train)
+        if n != len(val) or n < 2 or not all(math.isfinite(x) for x in train+val):
             raise ValueError("Invalid loss history")
-        lo, hi = min(train+val), max(train+val)
-        def line(values):
-            return " ".join(f"{40+i*540/(len(values)-1):.1f},{165-(v-lo)*130/max(hi-lo,1e-9):.1f}"
-                            for i,v in enumerate(values))
-        chart = f"""<section class="parda-chart"><h3>Training history</h3>
-        <svg viewBox="0 0 620 200" role="img" aria-label="Training loss declines while validation loss rises">
-        <g stroke="#44403c" stroke-dasharray="3 5"><path d="M40 35H580M40 78H580M40 122H580M40 165H580"/></g>
-        <g fill="#a8a29e" font-size="11"><text x="1" y="39">{hi:.2f}</text><text x="1" y="169">{lo:.2f}</text>
-        <text x="40" y="188">1</text><text x="564" y="188">{len(train)}</text></g>
-        <polyline points="{line(train)}" fill="none" stroke="#f97316" stroke-width="3" stroke-linejoin="round"/>
-        <polyline points="{line(val)}" fill="none" stroke="#a8a29e" stroke-width="2.5" stroke-linejoin="round"/>
-        </svg><div class="parda-legend"><span class="orange">● Training</span><span>● Validation</span></div></section>"""
-        table = '<section class="parda-chart"><h3>Held-out evaluation</h3><table><thead><tr><th>Method</th><th>Failures caught</th><th>False holds</th><th>Proceed</th></tr></thead><tbody>'
+        lo = math.floor(min(train+val)*20)/20
+        hi = max(math.ceil(max(train+val)*20)/20,lo+.05)
+        best = min(range(n),key=val.__getitem__)
+        def x(i): return 58+i*650/(n-1)
+        def y(v): return 230-(v-lo)*185/(hi-lo)
+        def line(values): return " ".join(f"{x(i):.1f},{y(v):.1f}" for i,v in enumerate(values))
+        grid = ""
+        for i in range(5):
+            v = lo+(hi-lo)*i/4
+            yy = y(v)
+            grid += f'<path d="M58 {yy:.1f}H708" stroke="#39332e" stroke-dasharray="3 5"/><text x="47" y="{yy+4:.1f}" text-anchor="end">{v:.3f}</text>'
+        for i in sorted({0,n//4,n//2,3*n//4,n-1}):
+            grid += f'<text x="{x(i):.1f}" y="251" text-anchor="middle">{i+1}</text>'
+        dots = ""
+        for name,values,color in (("Training",train,"#f97316"),("Validation",val,"#93c5fd")):
+            for i,v in enumerate(values):
+                dots += f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="3.5" fill="{color}" stroke="#1c1917" stroke-width="1"><title>{name} · epoch {i+1} · {v:.5f}</title></circle>'
+        area = " L".join(f"{x(i):.1f} {y(v):.1f}" for i,v in enumerate(train))
+        chart = f"""<section class="parda-chart"><div class="parda-chart-head"><h3>{icon("model")} Training history</h3><span class="parda-chart-tag">Best validation · epoch {best+1}</span></div>
+        <svg class="parda-chart-plot" viewBox="0 0 748 279" role="img" aria-label="Training and validation binary cross-entropy loss by epoch">
+        <defs><linearGradient id="parda-loss-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f97316" stop-opacity=".20"/><stop offset="100%" stop-color="#f97316" stop-opacity="0"/></linearGradient></defs>
+        <g fill="#a8a29e" font-size="11">{grid}<text x="383" y="273" text-anchor="middle">Epoch</text><text x="58" y="23">Loss (BCE)</text></g>
+        <path d="M{x(0):.1f} 230 L{area} L708 230 Z" fill="url(#parda-loss-fill)"/>
+        <path d="M{x(best):.1f} 45V230" stroke="#a8a29e" stroke-dasharray="4 4"/>
+        <polyline points="{line(train)}" fill="none" stroke="#f97316" stroke-width="2.8" stroke-linejoin="round"/>
+        <polyline points="{line(val)}" fill="none" stroke="#93c5fd" stroke-width="2.5" stroke-linejoin="round"/>
+        {dots}</svg><div class="parda-legend"><span><i style="background:#f97316"></i>Training</span><span><i style="background:#93c5fd"></i>Validation</span></div></section>"""
+        bars = '<section class="parda-chart"><div class="parda-chart-head"><h3>'+icon("review")+' Proceed / withhold</h3></div>'
+        table = '<section class="parda-chart"><div class="parda-chart-head"><h3>'+icon("ann")+' Held-out evaluation</h3></div><table><thead><tr><th>Method</th><th>Missed failures</th><th>False holds</th><th>Failures caught</th></tr></thead><tbody>'
         for name in ("ann","rule","combined"):
             m = test[name]
-            table += f'<tr><td>{name.upper()}</td><td>{m["tp"]}/{m["tp"]+m["fn"]}</td><td>{m["fp"]}/{m["fp"]+m["tn"]}</td><td>{m["proceed_coverage"]:.0%}</td></tr>'
-        table += '</tbody></table><p class="parda-muted">20 synthetic test samples; only 2 incomplete masks. ANN is conservative and frequently withholds successful masks. Not validated on live cards, portraits or CCTV.</p></section>'
+            total = m["n"]
+            if total <= 0:
+                raise ValueError("Invalid sample count")
+            proceed = (m["tn"]+m["fn"])/total
+            hold = (m["tp"]+m["fp"])/total
+            bars += f'<div class="parda-eval-row"><span>{name.upper()}</span><div class="parda-eval-bar" aria-label="{proceed:.0%} proceed, {hold:.0%} withhold"><span title="Proceed: {proceed:.0%}" style="width:{proceed*100:.3f}%;background:#93c5fd"></span><span title="Withhold: {hold:.0%}" style="width:{hold*100:.3f}%;background:#f97316"></span></div><span class="parda-eval-value">{proceed:.0%}</span></div>'
+            table += f'<tr><td>{name.upper()}</td><td>{m["fn"]}</td><td>{m["fp"]}/{m["fp"]+m["tn"]}</td><td>{m["tp"]}/{m["tp"]+m["fn"]}</td></tr>'
+        bars += '<div class="parda-legend"><span><i style="background:#93c5fd"></i>Proceed</span><span><i style="background:#f97316"></i>Withhold</span></div></section>'
+        table += '</tbody></table></section>'
+        note = '<p class="parda-note">20 synthetic test samples, including 2 incomplete masks. Validation loss rises while training loss falls; the ANN frequently withholds successful masks. Not validated for real IDs, live cameras or CCTV.</p>'
         return stats([("Parameters",289),("Samples",sum(x["count"] for x in report["counts"])),
-                      ("Epochs",report["epochs"]),("Cutoff",f'{report["threshold"]:.4f}')])+chart+table
+                      ("Epochs",report["epochs"]),("Cutoff",f'{report["threshold"]:.4f}')])+chart+'<div class="parda-eval-grid">'+bars+table+'</div>'+note
     except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
         return '<p class="parda-muted">Training report unavailable.</p>'

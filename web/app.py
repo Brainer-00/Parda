@@ -20,6 +20,7 @@ from .metrics import stats, report_html
 from .theme import make_theme
 from .activity import EMBLEM, activity_text, stream_job
 from .preview import LatestCapture, PreviewPump
+from .icons import icon
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ("Images", "Video", "Live camera", "Presenter", "Model")
@@ -36,12 +37,17 @@ def preview_html(image):
 
 
 def switches():
-    return [gr.Checkbox(value=True, label=label, elem_classes=["parda-switch"])
-            for _, label in CATEGORIES]
+    with gr.Column(elem_classes=["parda-switch-list"]):
+        return [gr.Checkbox(value=True, label=label, container=False,
+                            elem_classes=["parda-switch", "parda-icon-"+key])
+                for key, label in CATEGORIES]
 
 
 def title(name, subtitle=None):
-    gr.Markdown("## " + name + ("\n" + subtitle if subtitle else ""), elem_classes=["parda-heading"])
+    key = {"Images":"image","Video":"video","Live camera":"camera","Presenter":"presenter","Model":"model"}[name]
+    gr.HTML('<div class="parda-page-title">'+icon(key)+'<h2>'+name+'</h2></div>', elem_classes=["parda-heading"])
+    if subtitle:
+        gr.Markdown(subtitle, elem_classes=["parda-muted"])
 
 
 def activity_panel():
@@ -64,14 +70,14 @@ def image_workspace(common):
             metrics = gr.HTML(IDLE)
             status = gr.Textbox(value="Ready", show_label=False, interactive=False, elem_classes=["parda-status"])
         with gr.Column(scale=1, min_width=240, elem_classes=["parda-panel"]):
-            gr.Markdown("### Redaction")
+            gr.HTML('<div class="parda-section-title">'+icon("scan")+'<h3>Redaction</h3></div>')
             chosen = switches()
-            gr.Markdown("Off = visible", elem_classes=["parda-muted"])
-            gr.Markdown("### Self-assessment")
-            assess = gr.Checkbox(value=False, label="Experimental ANN", elem_classes=["parda-switch"])
-            gr.Markdown("Fictional text-only documents, all masks on.", elem_classes=["parda-muted"])
-            run = gr.Button("Process image", variant="primary", elem_classes=["parda-action"])
-            reset = gr.Button("Reset", variant="secondary")
+            gr.Markdown("Off leaves that category visible.", elem_classes=["parda-muted"])
+            gr.HTML('<div class="parda-section-title">'+icon("ann")+'<h3>Self-assessment</h3></div>')
+            assess = gr.Checkbox(value=False, label="Risk assessment", container=False, elem_classes=["parda-switch","parda-icon-ann"])
+            gr.Markdown("ANN: fictional text-only documents, all categories on.", elem_classes=["parda-muted"])
+            run = gr.Button("Process image", variant="primary", elem_classes=["parda-action","parda-btn-scan"])
+            reset = gr.Button("Reset", variant="secondary",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted PNG", interactive=False)
 
     def process(rgb, use_ann, *selected):
@@ -132,13 +138,13 @@ def video_workspace(common):
             metrics = gr.HTML(IDLE)
             status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
-            gr.Markdown("### Surveillance")
+            gr.HTML('<div class="parda-section-title">'+icon("video")+'<h3>Surveillance</h3></div>')
             detector = gr.Radio(["RT-DETR","YOLOX"],value="RT-DETR",label="Plate detector",elem_classes=["parda-segment"])
-            stabilize = gr.Checkbox(value=True,label="Stabilize masks",elem_classes=["parda-switch"])
-            review = gr.Checkbox(value=True,label="Continuous review copy",elem_classes=["parda-switch"])
+            stabilize = gr.Checkbox(value=True,label="Stabilize masks",container=False,elem_classes=["parda-switch","parda-icon-stabilize"])
+            review = gr.Checkbox(value=True,label="Continuous review copy",container=False,elem_classes=["parda-switch","parda-icon-review"])
             gr.Markdown("Faces + plates · audio removed. Review copies may contain missed details.",elem_classes=["parda-muted"])
-            run = gr.Button("Process video",variant="primary",elem_classes=["parda-action"])
-            reset = gr.Button("Reset")
+            run = gr.Button("Process video",variant="primary",elem_classes=["parda-action","parda-btn-scan"])
+            reset = gr.Button("Reset",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted MP4",interactive=False)
 
     def process(path, model, track, continuous):
@@ -195,20 +201,20 @@ def camera_workspace(camera, pump, mode, common):
             preview = gr.HTML(EMPTY,elem_classes=["parda-viewfinder"])
             status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
-            gr.Markdown("### Camera")
+            gr.HTML('<div class="parda-section-title">'+icon("camera")+'<h3>Camera</h3></div>')
             index = gr.Dropdown(["0","1","2"],value="0",label="Device")
             if mode=="document":
-                gr.Markdown("### Redaction")
+                gr.HTML('<div class="parda-section-title">'+icon("scan")+'<h3>Redaction</h3></div>')
                 chosen = switches()
                 gr.Markdown("Off = visible. Start applies changes.",elem_classes=["parda-muted"])
             else:
                 chosen = []
-            start = gr.Button("Start camera",variant="primary",elem_classes=["parda-action"])
+            start = gr.Button("Start camera",variant="primary",elem_classes=["parda-action","parda-btn-play"])
             if mode=="presenter":
-                enroll = gr.Button("Enroll my face")
-                clear = gr.Button("Clear enrollment")
+                enroll = gr.Button("Enroll me",elem_classes=["parda-btn-presenter"])
+                clear = gr.Button("Clear enrollment",elem_classes=["parda-btn-reset"])
                 gr.Markdown("Enroll yourself while alone to allow your face to remain visible.",elem_classes=["parda-muted"])
-            stop = gr.Button("Stop camera",variant="stop")
+            stop = gr.Button("Stop camera",variant="stop",elem_classes=["parda-btn-stop"])
             gr.Markdown("Review only · missed details may be visible.",elem_classes=["parda-muted"])
     timer = gr.Timer(.08,active=False)
     def begin(device,*selection):
@@ -312,6 +318,7 @@ def main():
     try:
         demo.queue().launch(server_name="127.0.0.1",server_port=7860,share=False,inbrowser=True,
                             theme=make_theme(),css=(ROOT/"static/ui.css").read_text(encoding="utf-8"),
+                            js=(ROOT/"static/ui.js").read_text(encoding="utf-8"),
                             favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[],max_file_size="150mb")
     finally:
         pump.stop()

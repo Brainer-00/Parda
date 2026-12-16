@@ -139,3 +139,6 @@ Adapted the owner's Eirenyu motion timing (140 ms press, 260 ms state, 360 ms la
 
 ### Camera preview throughput
 Resume from feae13a after interrupted work; no intervening commits. Added a latest-frame capture reader and one inference worker, retaining one raw capture and one processed result, no backlog. Browser polling at 80 ms skips unchanged results, JPEG quality 78 and processed FPS reporting. Authorization changes and navigation join the worker and clear preview state. No raw bypass or OCR threshold changes. PARDA_LEGACY_CAMERA=1 uses native capture without the reader wrapper. Three new tests; Windows hardware/browser validation pending. Native driver stalls and OCR throughput remain limits.
+
+### Workspace visual refinement
+Added real DOM track/thumb elements using the native checkbox state (no duplicate event handler), SVG heading/row/action icons, compact layout refinements and improved actual-report charts with loss axes, per-epoch tooltips, best validation epoch, and proceed/withhold comparison. Existing models and processing choices unchanged. Reduced-motion and native keyboard input retained. Browser rendering and animation still require native validation.

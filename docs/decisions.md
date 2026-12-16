@@ -55,3 +55,6 @@ Use native RapidOCR 3.10.1 character boxes rather than proportional string lengt
 
 ## D013 — Recorded surveillance export (provisional)
 Use pretrained YuNet and Open-LPR YOLOX-tiny on each frame of a short CFR MP4. Keep the document ANN out of this domain. Zero detections produce black frames rather than unprocessed output or dropped time; known errors stop publication. Encode video-only MP4 locally, validate the provisional file by decoding, then publish via a no-overwrite same-directory hard link. Bound frame count, nominal duration and resolution. This trades utility for conservative handling of known uncertainty. Native playback/audio and performance still require verification.
+
+## D014 — Explicit local-review video continuity
+The initial 923-frame surveillance run produced 377 black placeholders, and playback was visibly disruptive. Keep the conservative default but offer an explicitly selected local-review draft: when both detectors complete successfully with zero findings, preserve the source frame, mark every draft frame and count empty-review frames. This is not a protected release or a fallback for errors. Unknown actions, inconsistent results and exceptions abort publication. Review and correct missed redactions before any disclosure. Temporal smoothing and tracking remain unimplemented.

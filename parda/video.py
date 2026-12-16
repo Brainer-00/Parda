@@ -27,6 +27,7 @@ class VideoSummary:
     width: int
     height: int
     elapsed_seconds: float
+    empty_review_frames: int = 0
 
 
 def frame_spec(capture):
@@ -65,11 +66,13 @@ def verify_export(path, fps, count, width, height):
 
 
 def export_video(source: Path, output: Path,
-                 process: Callable[[np.ndarray], SurveillanceResult]) -> VideoSummary:
+                 process: Callable[[np.ndarray], SurveillanceResult], *,
+                 review_copy: bool = False) -> VideoSummary:
     """Process every decoded frame, preserving nominal CFR duration.
 
-    Known no-detection results become black frames. Any exception aborts
-    publication. Only newly encoded video frames reach the temporary file.
+    By default, successful empty detections become black frames. Explicit
+    local-review mode preserves those frames and marks the entire clip as
+    unverified. Any processing exception or unexpected action aborts export.
     """
     if source.suffix.lower() != ".mp4" or output.suffix.lower() != ".mp4":
         raise ValueError("Use MP4 input and output")
@@ -82,7 +85,7 @@ def export_video(source: Path, output: Path,
             raise ValueError("Cannot open source video")
         fps, count, width, height = frame_spec(cap)
         output.parent.mkdir(parents=True, exist_ok=True)
-        withheld = faces = plates = 0
+        withheld = faces = plates = empty_review = 0
         with TemporaryDirectory(prefix=".parda-video-", dir=output.parent) as directory:
             temp = Path(directory) / "processed.mp4"
             writer = cv2.VideoWriter(str(temp), cv2.VideoWriter_fourcc(*"mp4v"),
@@ -98,8 +101,15 @@ def export_video(source: Path, output: Path,
                     faces += result.face_count
                     plates += result.plate_candidates
                     if result.image is None:
-                        safe_frame = np.zeros_like(frame)
-                        withheld += 1
+                        if (result.action != "withhold_no_detections"
+                                or result.face_count != 0 or result.plate_candidates != 0):
+                            raise ValueError("Unexpected withheld frame result")
+                        if review_copy:
+                            safe_frame = frame.copy()
+                            empty_review += 1
+                        else:
+                            safe_frame = np.zeros_like(frame)
+                            withheld += 1
                     else:
                         if result.action != "proceed_with_review":
                             raise ValueError("Unexpected frame governance action")
@@ -107,6 +117,18 @@ def export_video(source: Path, output: Path,
                         if (safe_frame.shape != frame.shape or safe_frame.dtype != np.uint8
                                 or np.shares_memory(safe_frame, frame)):
                             raise ValueError("Invalid processed frame")
+                    if review_copy:
+                        # This is an unverified local draft, not a release-ready file.
+                        safe_frame = safe_frame.copy()
+                        label = "LOCAL REVIEW - NOT VERIFIED"
+                        font = cv2.FONT_HERSHEY_SIMPLEX
+                        scale = min(.65, max(.15, (width-4)/400))
+                        (tw, th), baseline = cv2.getTextSize(label, font, scale, 1)
+                        cv2.rectangle(safe_frame, (0, 0),
+                                      (min(width-1, tw+6), min(height-1, th+baseline+6)),
+                                      (0, 0, 0), -1)
+                        cv2.putText(safe_frame, label, (3, th+3), font, scale,
+                                    (255, 255, 255), 1, cv2.LINE_AA)
                     writer.write(safe_frame)
                 if cap.read()[0]:
                     raise ValueError("Source frame count differs from metadata")
@@ -119,4 +141,4 @@ def export_video(source: Path, output: Path,
     finally:
         cap.release()
     return VideoSummary(count, withheld, faces, plates, fps, width, height,
-                        perf_counter()-start)
+                        perf_counter()-start, empty_review)

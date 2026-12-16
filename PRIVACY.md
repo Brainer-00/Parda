@@ -44,3 +44,5 @@ Update this notice whenever storage, processing, sharing, logging or dependency 
 ## Experimental presenter session
 
 Explicit consent is required before enrolling a single clear face. A reference embedding exists in process memory only and is cleared on session reset or CLI exit. No embedding, identity name, score or reference image is logged or intentionally persisted by the application. The operator controls original reference files and exported media. Memory erasure is best effort; OS caches and crash dumps are outside this guarantee. Matching is experimental and can wrongly retain or conceal faces. No identity authentication or liveness detection is provided.
+
+An explicitly selected local-review video draft can contain original visible content in successfully scanned frames where neither detector found anything. Such drafts are marked unverified, may contain missed sensitive content and are not release-ready. Temporary review-copy files therefore may also contain missed sensitive details; keep the output folder local and restricted.

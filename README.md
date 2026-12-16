@@ -125,7 +125,7 @@ Use a short authorized constant-frame-rate MP4, preferably 5–10 seconds at 640
 python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-public-v1.mp4
 ```
 
-Every decoded frame runs face and plate detection; no document OCR or ANN. Zero-detection frames become black placeholders, preserving nominal CFR duration. Known errors stop export. Video-only MP4 encoding does not copy audio; output is decoded before publication to check frame count, dimensions and FPS. Review the entire video and verify audio absence separately. Limits: 60 seconds, 1800 frames, 60 FPS, at most 1920x1080 pixels, even dimensions. Variable-frame-rate timing is not supported. Same-directory hard-link publication requires a compatible filesystem (e.g. NTFS). No new dependency.
+Every decoded frame runs face and plate detection; no document OCR or ANN. By default zero-detection frames become black placeholders, preserving nominal CFR duration. Known errors stop export. Video-only MP4 encoding does not copy audio; output is decoded before publication to check frame count, dimensions and FPS. Review the entire video and verify audio absence separately. Limits: 60 seconds, 1800 frames, 60 FPS, at most 1920x1080 pixels, even dimensions. Variable-frame-rate timing is not supported. Same-directory hard-link publication requires a compatible filesystem (e.g. NTFS). No new dependency.
 
 ## Presenter session feasibility
 
@@ -136,3 +136,13 @@ python -m parda.presenter_demo local/presenter.jpg local/presenter-test.jpg outp
 ```
 
 Only one eligible confident match may remain visible; all other detected faces are masked. Ambiguous matches and comparison errors conceal faces. No persistent enrollment or biometric database. No document OCR or ANN in this mode. Review every output; this is not identity authentication and native comparison is not yet verified.
+
+### Smooth local-review CCTV draft
+
+The first 923-frame run withheld 377 frames, causing visible blackouts. For authorized test footage only, generate a clearly marked local review copy:
+
+```powershell
+python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-review-v2.mp4 --review-copy
+```
+
+Both detectors still run on every frame. Successfully scanned zero-detection frames remain visible, all detected regions are masked, and every output frame bears a local-review warning. The draft may expose missed faces or plates, including in zero-detection frames. Do not publish it without checking and correcting missed redactions. Real processing errors still abort export; the default strict placeholder behavior is unchanged. Temporal detection flicker is not yet solved.

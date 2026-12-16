@@ -106,3 +106,53 @@ def test_reject_unsupported_metadata(fps, count, w, h):
                     cv2.CAP_PROP_FRAME_WIDTH: w, cv2.CAP_PROP_FRAME_HEIGHT: h}[prop]
     with pytest.raises(ValueError):
         frame_spec(Capture())
+
+
+def test_review_copy_preserves_empty_frames_and_masks_detections(clip):
+    source, output = clip
+    calls = []
+
+    def process(frame):
+        calls.append(1)
+        regions = [] if len(calls) == 2 else [Region("face", 20, 24, 15, 15, .9)]
+        return process_surveillance(frame, Stub(regions), Stub([]))
+
+    summary = export_video(source, output, process, review_copy=True)
+    assert (summary.frames, summary.withheld_frames, summary.empty_review_frames) == (3, 0, 1)
+    assert len(calls) == 3
+    cap = cv2.VideoCapture(str(output))
+    try:
+        frames = [cap.read()[1] for _ in range(3)]
+    finally:
+        cap.release()
+    assert frames[1][25:35, 22:32].mean() > 150
+    assert frames[0][25:35, 22:32].max() < 15
+    assert frames[2][25:35, 22:32].max() < 15
+    assert frames[1][:8, :20].mean() < 150  # Local-review label area.
+
+
+def test_review_copy_still_aborts_on_detector_error(clip):
+    source, output = clip
+    calls = []
+
+    def process(frame):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("detector error")
+        return SurveillanceResult(None, 0, 0, 0, 0, "withhold_no_detections")
+
+    with pytest.raises(RuntimeError):
+        export_video(source, output, process, review_copy=True)
+    assert not output.exists()
+    assert not list(output.parent.glob(".parda-video-*"))
+
+
+@pytest.mark.parametrize("result", [
+    SurveillanceResult(None, 0, 0, 0, 0, "processing_error"),
+    SurveillanceResult(None, 1, 0, 0, 0, "withhold_no_detections"),
+])
+def test_review_copy_rejects_unexpected_withhold(clip, result):
+    source, output = clip
+    with pytest.raises(ValueError):
+        export_video(source, output, lambda frame: result, review_copy=True)
+    assert not output.exists()

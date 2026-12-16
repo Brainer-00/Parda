@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 from .faces import FaceDetector
-from .plates import MODEL, PlateDetector
+from .plates import MODEL, PlateDetector, DetailedPlateDetector
 from .surveillance import process_surveillance
 from .video import export_video
 
@@ -17,9 +17,14 @@ def main():
     parser.add_argument("--face-model", type=Path, default=Path("models/face_detection_yunet_2026may.onnx"))
     parser.add_argument("--review-copy", action="store_true",
                         help="Local unverified draft: preserve successfully scanned empty frames; may expose missed objects")
+    parser.add_argument("--detail-plates", action="store_true",
+                        help="Extra overlapping plate scans on large frames; slower")
     args = parser.parse_args()
     try:
         faces, plates = FaceDetector(args.face_model), PlateDetector(args.plate_model)
+        if args.detail_plates:
+            plates = DetailedPlateDetector(plates)
+            print("Detailed plate scanning: full frame plus overlapping crops", flush=True)
         print("Mode: surveillance / public; rule-based monitoring only", flush=True)
         print("Processing every frame; no audio copied.", flush=True)
         if args.review_copy:

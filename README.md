@@ -146,3 +146,19 @@ python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-review-v2.mp4 --revi
 ```
 
 Both detectors still run on every frame. Successfully scanned zero-detection frames remain visible, all detected regions are masked, and every output frame bears a local-review warning. The draft may expose missed faces or plates, including in zero-detection frames. Do not publish it without checking and correcting missed redactions. Real processing errors still abort export; the default strict placeholder behavior is unchanged. Temporal detection flicker is not yet solved.
+
+### Investigate missed plates and false detections
+
+Optional `--detail-plates` scans the whole frame plus four overlapping crops for large images. It preserves all baseline boxes, so it can improve small-plate recall but cannot remove baseline false positives and is slower. For a local unverified review draft:
+
+```powershell
+python -m parda.video_demo local/cctv-test.mp4 outputs/cctv-detail-v3.mp4 --review-copy --detail-plates
+```
+
+Before a full rerun, compare detector-specific overlays at representative timestamps:
+
+```powershell
+python -m parda.video_probe local/cctv-test.mp4 --seconds 10 16 27.3 27.5 --output-dir local/video-probe-v1
+```
+
+Orange boxes are YuNet faces, cyan boxes are YOLOX plate candidates. Both baseline and detailed overlays contain original unredacted visual content; keep them local. This is a diagnostic only. Do not filter square boxes globally: legitimate plates can be square or foreshortened. Temporal tracking, false-positive rejection and native detailed-mode evaluation remain pending.

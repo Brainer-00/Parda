@@ -89,3 +89,27 @@ class PlateDetector:
         tensor, scale, pad = prepare(image)
         output, = self.session.run(None, {self.input_name: tensor})
         return decode(output, image.shape, scale, pad, self.threshold)
+
+
+class DetailedPlateDetector:
+    """Keep full-image predictions and scan four overlapping crops for small plates."""
+    def __init__(self, detector):
+        self.detector = detector
+
+    def detect(self, image: np.ndarray) -> list[Region]:
+        regions = list(self.detector.detect(image))
+        h, w = image.shape[:2]
+        if max(h, w) <= SIZE:
+            return regions
+        # Four 60%-size crops overlap by 20% of each source dimension.
+        # Always keep the full-frame pass, including detections across crop edges.
+        th, tw = (3*h+4)//5, (3*w+4)//5
+        for y in (0, h-th):
+            for x in (0, w-tw):
+                crop = image[y:y+th, x:x+tw]
+                for r in self.detector.detect(crop):
+                    if r.category != "license_plate":
+                        raise ValueError("Unexpected detailed plate category")
+                    regions.append(Region(r.category, r.x+x, r.y+y,
+                                          r.width, r.height, r.confidence))
+        return regions

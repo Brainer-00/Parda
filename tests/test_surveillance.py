@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from parda.plates import prepare, decode, validate_input
+from parda.plates import prepare, decode, validate_input, DetailedPlateDetector
 from parda.redaction import Region
 from parda.surveillance import process_surveillance
 
@@ -102,3 +102,34 @@ def test_accept_compatible_onnx_input(shape):
 def test_reject_incompatible_onnx_input(shape, dtype):
     with pytest.raises(ValueError):
         validate_input(SimpleNamespace(shape=shape, type=dtype))
+
+
+def test_detailed_plate_mapping_and_overlap():
+    class Recording:
+        def __init__(self):
+            self.shapes = []
+
+        def detect(self, image):
+            self.shapes.append(image.shape)
+            return [Region("license_plate", 10, 20, 30, 10, .9)]
+
+    base = Recording()
+    regions = DetailedPlateDetector(base).detect(np.zeros((1080, 1920, 3), np.uint8))
+    assert base.shapes == [(1080, 1920, 3)] + [(648, 1152, 3)]*4
+    assert [(r.x, r.y) for r in regions] == [(10, 20), (10, 20), (778, 20),
+                                             (10, 452), (778, 452)]
+
+
+def test_small_image_uses_only_full_scan():
+    base = Stub([Region("license_plate", 10, 20, 30, 10, .9)])
+    assert len(DetailedPlateDetector(base).detect(np.zeros((480, 640, 3), np.uint8))) == 1
+
+
+def test_detailed_crop_failure_propagates():
+    class BrokenCrop:
+        def detect(self, image):
+            if image.shape[1] < 1920:
+                raise RuntimeError("crop error")
+            return []
+    with pytest.raises(RuntimeError):
+        DetailedPlateDetector(BrokenCrop()).detect(np.zeros((1080, 1920, 3), np.uint8))

@@ -99,7 +99,7 @@ def video_workspace(common):
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
             source = gr.File(file_types=[".mp4"],type="filepath",label="Upload MP4 · up to 60 seconds",elem_classes=["parda-media"])
-            preview = gr.Video(label="Processed video",interactive=False,height=440,elem_classes=["parda-media"])
+            preview = gr.Video(label="Processed video",interactive=False,height=440,buttons=[],elem_classes=["parda-media"])
             metrics = gr.HTML(IDLE)
             status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
@@ -126,7 +126,9 @@ def video_workspace(common):
                           ("Throughput",f"{summary.frames/max(summary.elapsed_seconds,1e-9):.2f} fps"),
                           ("Tracked frames",temporal.propagated_frames if temporal else 0),
                           ("Black frames",summary.withheld_frames)])
-            yield str(dest),str(dest),info,"Review the complete clip · audio removed"
+            # Publish the verified download first; browser playback may need a codec conversion.
+            yield None,str(dest),info,"Review the complete clip · audio removed"
+            yield str(dest),gr.skip(),gr.skip(),gr.skip()
         except Exception as error:
             yield None,None,IDLE,f"Stopped · {type(error).__name__}"
 
@@ -209,7 +211,7 @@ def camera_workspace(camera, mode, common):
 
 def build(camera):
     common = dict(concurrency_id="workspace",concurrency_limit=1)
-    with gr.Blocks(title="Parda",analytics_enabled=False,delete_cache=(3600,3600)) as demo:
+    with gr.Blocks(title="Parda",analytics_enabled=False,fill_width=True,delete_cache=(3600,3600)) as demo:
         with gr.Row(elem_id="parda-shell"):
             with gr.Column(scale=0,min_width=194,elem_id="parda-sidebar"):
                 mark = (ROOT/"assets/parda-mark.svg").read_text(encoding="utf-8")
@@ -244,7 +246,7 @@ def main():
     try:
         demo.queue().launch(server_name="127.0.0.1",server_port=7860,share=False,inbrowser=True,
                             theme=make_theme(),css=(ROOT/"static/ui.css").read_text(encoding="utf-8"),
-                            favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[])
+                            favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[],max_file_size="150mb")
     finally:
         camera.stop()
 

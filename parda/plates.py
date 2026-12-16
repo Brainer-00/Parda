@@ -55,6 +55,19 @@ def decode(output, image_shape, scale, pad, threshold=.25):
     return [Region("license_plate", *box, score) for box, score in zip(boxes, scores)]
 
 
+def validate_input(item):
+    """Accept fixed or dynamic NCHW axes compatible with our 640px tensor."""
+    shape = item.shape
+    expected = (1, 3, SIZE, SIZE)
+    if item.type != "tensor(float)" or len(shape) != 4:
+        raise ValueError("Unexpected plate model input rank or type")
+    for actual, required in zip(shape, expected):
+        if actual is None or (isinstance(actual, str) and actual):
+            continue
+        if actual != required:
+            raise ValueError("Plate model input incompatible with 1x3x640x640")
+
+
 class PlateDetector:
     def __init__(self, path: Path = MODEL, threshold: float = .25):
         import onnxruntime as ort
@@ -65,8 +78,9 @@ class PlateDetector:
         self.threshold = threshold
         self.session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         inputs = self.session.get_inputs()
-        if len(inputs) != 1 or inputs[0].type != "tensor(float)" or list(inputs[0].shape)[1:] != [3, SIZE, SIZE]:
-            raise ValueError("Unexpected plate model input")
+        if len(inputs) != 1:
+            raise ValueError("Unexpected plate model input count")
+        validate_input(inputs[0])
         if len(self.session.get_outputs()) != 1:
             raise ValueError("Unexpected plate model outputs")
         self.input_name = inputs[0].name

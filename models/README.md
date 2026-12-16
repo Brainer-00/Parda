@@ -34,3 +34,5 @@ Write-Host "Plate model SHA-256: $actual"
 ```
 
 Model card declares Apache-2.0; see THIRD_PARTY.md for remaining provenance review. No external weights are committed. The native model contract and Pakistani-plate performance still require local verification.
+
+Windows download verification: SHA-256 `e5350bb2152eb44fa129b2438d1e39bbbf3c27accfe51cd893ce6e17d028d0b9` matched the pinned manifest. Native diagnostic confirmed symbolic batch/spatial input dimensions and (1, 8400, 6) output at the adapter's fixed 640px inference size. Full CLI retest remains pending.

@@ -1,7 +1,9 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from parda.plates import prepare, decode
+from parda.plates import prepare, decode, validate_input
 from parda.redaction import Region
 from parda.surveillance import process_surveillance
 
@@ -79,3 +81,24 @@ def test_detector_failure_propagates():
             raise RuntimeError("test")
     with pytest.raises(RuntimeError):
         process_surveillance(np.zeros((10, 10, 3), np.uint8), Stub([]), Broken())
+
+
+@pytest.mark.parametrize("shape", [
+    [1, 3, 640, 640],
+    ["batch", 3, "height", "width"],
+    [None, 3, None, None],
+])
+def test_accept_compatible_onnx_input(shape):
+    validate_input(SimpleNamespace(shape=shape, type="tensor(float)"))
+
+
+@pytest.mark.parametrize("shape,dtype", [
+    ([1, 640, 640, 3], "tensor(float)"),
+    ([1, 3, 320, 320], "tensor(float)"),
+    ([2, 3, 640, 640], "tensor(float)"),
+    ([3, 640, 640], "tensor(float)"),
+    ([1, 3, 640, 640], "tensor(uint8)"),
+])
+def test_reject_incompatible_onnx_input(shape, dtype):
+    with pytest.raises(ValueError):
+        validate_input(SimpleNamespace(shape=shape, type=dtype))

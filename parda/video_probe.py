@@ -6,11 +6,13 @@ Never share or commit these images if the source contains sensitive content.
 import argparse
 from pathlib import Path
 import math
+from time import perf_counter
 
 import cv2
 
 from .faces import FaceDetector
 from .plates import MODEL, PlateDetector, DetailedPlateDetector
+from .rtdetr import RTDETRPlateDetector, MODEL as RTDETR_MODEL
 
 
 def annotate(image, faces, plates):
@@ -35,6 +37,9 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("local/video-probe"))
     parser.add_argument("--plate-model", type=Path, default=MODEL)
     parser.add_argument("--face-model", type=Path, default=Path("models/face_detection_yunet_2026may.onnx"))
+    parser.add_argument("--rtdetr", action="store_true", help="Compare RT-DETR with YOLOX baseline instead of detailed YOLOX")
+    parser.add_argument("--rtdetr-model", type=Path, default=RTDETR_MODEL)
+    parser.add_argument("--rtdetr-threshold", type=float, default=.08)
     args = parser.parse_args()
     cap = cv2.VideoCapture(str(args.input))
     try:
@@ -44,7 +49,9 @@ def main():
         if not math.isfinite(fps) or fps <= 0 or not math.isfinite(count) or count <= 0:
             raise ValueError("Invalid video metadata")
         faces, plates = FaceDetector(args.face_model), PlateDetector(args.plate_model)
-        detail = DetailedPlateDetector(plates)
+        detail = (RTDETRPlateDetector(args.rtdetr_model, args.rtdetr_threshold)
+                  if args.rtdetr else DetailedPlateDetector(plates))
+        variant = "rtdetr" if args.rtdetr else "detail"
         args.output_dir.mkdir(parents=True, exist_ok=False)
         for second in args.seconds:
             if not math.isfinite(second) or second < 0 or round(second*fps) >= count:
@@ -54,12 +61,19 @@ def main():
             ok, image = cap.read()
             if not ok:
                 raise ValueError("Cannot decode requested frame")
-            f, p, d = faces.detect(image), plates.detect(image), detail.detect(image)
-            print(f"{second:.3f}s frame {index}: faces={len(f)}, plates={len(p)}, detailed plates={len(d)}")
-            for name, regions in (("face", f), ("plate", p)):
+            f = faces.detect(image)
+            start = perf_counter()
+            p = plates.detect(image)
+            baseline_ms = (perf_counter()-start)*1000
+            start = perf_counter()
+            d = detail.detect(image)
+            variant_ms = (perf_counter()-start)*1000
+            print(f"{second:.3f}s frame {index}: faces={len(f)}, plates={len(p)}, {variant} plates={len(d)}")
+            print(f"  YOLOX: {baseline_ms:.1f} ms; {variant}: {variant_ms:.1f} ms")
+            for name, regions in (("face", f), ("plate", p), (variant, d)):
                 for r in regions:
                     print(f"  {name}: box=({r.x:.0f},{r.y:.0f},{r.width:.0f},{r.height:.0f}) score={r.confidence:.3f}")
-            for name, regions in (("baseline", p), ("detail", d)):
+            for name, regions in (("baseline", p), (variant, d)):
                 canvas = annotate(image, f, regions)
                 ok, encoded = cv2.imencode(".png", canvas)
                 if not ok:

@@ -6,6 +6,7 @@ import sys
 from .faces import FaceDetector
 from .plates import MODEL, PlateDetector, DetailedPlateDetector
 from .surveillance import process_surveillance
+from .rtdetr import RTDETRPlateDetector, MODEL as RTDETR_MODEL
 from .video import export_video
 
 
@@ -19,9 +20,16 @@ def main():
                         help="Local unverified draft: preserve successfully scanned empty frames; may expose missed objects")
     parser.add_argument("--detail-plates", action="store_true",
                         help="Extra overlapping plate scans on large frames; slower")
+    parser.add_argument("--rtdetr", action="store_true", help="Experimental alternative plate detector")
+    parser.add_argument("--rtdetr-model", type=Path, default=RTDETR_MODEL)
+    parser.add_argument("--rtdetr-threshold", type=float, default=.08)
     args = parser.parse_args()
     try:
-        faces, plates = FaceDetector(args.face_model), PlateDetector(args.plate_model)
+        faces = FaceDetector(args.face_model)
+        plates = (RTDETRPlateDetector(args.rtdetr_model, args.rtdetr_threshold)
+                  if args.rtdetr else PlateDetector(args.plate_model))
+        if args.rtdetr:
+            print(f"Experimental RT-DETR plate threshold: {args.rtdetr_threshold}", flush=True)
         if args.detail_plates:
             plates = DetailedPlateDetector(plates)
             print("Detailed plate scanning: full frame plus overlapping crops", flush=True)

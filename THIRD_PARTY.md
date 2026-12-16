@@ -26,3 +26,5 @@ RapidOCR and ONNX Runtime are added for the OCR feasibility check; model assets 
 - Open Image Models YOLOv9-tiny was considered; its code is MIT but separate plate-weight terms were not established in this review. Not adopted.
 
 Presenter candidate: OpenCV Zoo SFace, https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface (directory explicitly Apache-2.0 including model files). Uses the float32 December 2021 ONNX model downloaded locally and checked against its Git LFS SHA-256. Training data provenance and native compatibility remain under review; no external weights or biometric examples redistributed.
+
+Alternative plate candidate: https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx, revision aecb24a78e31cea03f59b83156d55dde84f20d94, model card declares Apache-2.0. Local experimental use only until source weights/training-data provenance and distribution obligations are reviewed. No external weights redistributed.

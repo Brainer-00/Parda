@@ -47,3 +47,7 @@ Get-FileHash models/face_recognition_sface_2021dec.onnx -Algorithm SHA256
 ```
 
 Expected SHA-256: `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`. Native OpenCV 5.x compatibility remains pending. Upstream training data provenance requires review before release.
+
+## Alternative RT-DETR plate model (experimental)
+
+Model card: https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx (Apache-2.0 declared, training data provenance requires review). The fixed RGB float32 640x640 model outputs logits and normalized center-size boxes. Download separately as models/plate_rtdetr.onnx from the pinned revision aecb24a78e31cea03f59b83156d55dde84f20d94. Existing standalone download can be reused for feasibility; record SHA-256 and verify pinned artifact before release. No new dependency; model not bundled. .08 is provisional and not calibrated.

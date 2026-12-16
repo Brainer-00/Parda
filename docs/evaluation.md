@@ -50,3 +50,6 @@ Populate a separate `results.md` after testing. Include dataset counts, split pr
 
 ## Document risk dataset (implemented collection protocol)
 See [training instructions](../training/README.md). Each independently seeded base layout and all its variants stay in a single split. The default attempts 96 synthetic text-only outcomes; no count, class balance or accuracy is asserted before collection. A positive label denotes incomplete coverage of at least one required transformed glyph mask. Known withheld cases are reported separately. Compare the learned MLP against the confidence/retry/empty-result rule; choose the threshold on validation only, report held-out failure recall, false-safe rate, precision and proceed coverage. Neither this domain nor the glyph cutoff establishes portrait or full-document anonymization.
+
+### First observed dataset
+At commit 91f4071 the collector produced 96 processed outcomes from 24 base templates (84 covered, 12 incomplete; no withheld). See [project status](project-status.md) for split counts and the high-confidence failure example. This is provisional redaction coverage, not ANN accuracy. Balance only the training loss; report ANN, rule and their OR decision on the unchanged validation and test distributions. Two positive test outcomes are insufficient for a strong reliability claim.

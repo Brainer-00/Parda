@@ -1,5 +1,6 @@
 """Local neural OCR adapter; recognized values remain transient."""
 from collections.abc import Callable
+from dataclasses import dataclass
 import math
 
 import numpy as np
@@ -11,7 +12,16 @@ from .value_geometry import UnresolvedFieldError, label_boundary, value_start
 RETRY_THRESHOLD = 0.95
 
 
-def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | None = None) -> list[Region]:
+@dataclass
+class OCRDiagnostics:
+    line_count: int = 0
+    min_confidence: float = 0.0
+    min_relative_height: float = 0.0
+    retries: int = 0
+
+
+def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | None = None,
+                     diagnostics: OCRDiagnostics | None = None) -> list[Region]:
     boxes, texts, scores = result.boxes, result.txts, result.scores
     if boxes is None and texts is None and scores is None:
         return []
@@ -32,12 +42,23 @@ def regions_from_ocr(result, retry: Callable | None = None, image: np.ndarray | 
         score = float(score)
         if not math.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("Invalid OCR confidence")
+        if diagnostics is not None:
+            relative_height = (bottom-top)/image.shape[0] if image is not None else 0.0
+            if diagnostics.line_count == 0:
+                diagnostics.min_confidence = score
+                diagnostics.min_relative_height = relative_height
+            else:
+                diagnostics.min_confidence = min(diagnostics.min_confidence, score)
+                diagnostics.min_relative_height = min(diagnostics.min_relative_height, relative_height)
+            diagnostics.line_count += 1
         categories = classify_line(text)
         boundary = label_boundary(text)
         recovered = False
         # Retry uncertain unclassified lines at the original image resolution.
         # Keep the original line coordinates; do not expose the recognized text.
         if not categories and score < RETRY_THRESHOLD and retry is not None:
+            if diagnostics is not None:
+                diagnostics.retries += 1
             for candidate, confidence in retry(points):
                 matches = classify_line(candidate)
                 if matches:
@@ -77,8 +98,10 @@ class TextDetector:
     def __init__(self):
         from rapidocr import RapidOCR
         self.engine = RapidOCR(params={"Global.log_level": "error"})
+        self.last_diagnostics = None
 
     def detect(self, image: np.ndarray) -> list[Region]:
+        self.last_diagnostics = None
         # Set flags on each call: RapidOCR may retain per-call configuration.
         result = self.engine(image, use_det=True, use_cls=True, use_rec=True,
                              return_word_box=True, return_single_char_box=True)
@@ -96,4 +119,7 @@ class TextDetector:
                 raise ValueError("Incomplete OCR retry result")
             return list(zip(texts, scores))
 
-        return regions_from_ocr(result, retry, image)
+        diagnostics = OCRDiagnostics()
+        regions = regions_from_ocr(result, retry, image, diagnostics)
+        self.last_diagnostics = diagnostics
+        return regions

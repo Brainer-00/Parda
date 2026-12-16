@@ -8,6 +8,7 @@ import numpy as np
 
 from .policy import Policy
 from .redaction import Region, opaque_mask
+from .text import OCRDiagnostics
 
 
 class Detector(Protocol):
@@ -23,6 +24,8 @@ class ProcessedImage:
     ocr_ms: float
     labels_preserved: int = 0
     label_fallbacks: int = 0
+    selected_regions: tuple[Region, ...] = ()
+    ocr_diagnostics: OCRDiagnostics | None = None
 
 
 def process_image(image: np.ndarray, face_detector: Detector,
@@ -41,4 +44,5 @@ def process_image(image: np.ndarray, face_detector: Detector,
     return ProcessedImage(output, dict(Counter(r.category for r in findings)),
                           dict(Counter(r.category for r in selected)), face_ms, ocr_ms,
                           sum(r.label_status == "preserved" for r in selected),
-                          sum(r.label_status == "fallback" for r in selected))
+                          sum(r.label_status == "fallback" for r in selected),
+                          tuple(selected), getattr(text_detector, "last_diagnostics", None))

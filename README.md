@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 41 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Value-only masking is implemented provisionally; native OCR and pixel-coverage verification are pending. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 65 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection and the ANN training notebook are implemented; no trained model or held-out results yet. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -94,3 +94,7 @@ The initial target is CPU-based inference on consumer hardware, with a compatibl
 Use synthetic, visibly marked identity documents and authorized sample media for development and public demonstrations. Do not commit original personal documents, captured faces without permission, raw OCR output or local logs. Cite reused code, models and datasets, and report measured results and known limitations.
 
 Parda is a research prototype, not a certified anonymization service or a substitute for a publication review. Licensing for the integrated project will be selected after dependency and model checks.
+
+## Train document self-assessment
+
+See [training instructions](training/README.md) to collect numeric outcomes from actual local redaction and train the small MLP in Colab. No personal media is required. The model is not yet integrated into runtime governance.

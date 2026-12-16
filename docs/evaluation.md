@@ -47,3 +47,6 @@ Detection confidence is not a calibrated privacy guarantee. For a small test set
 ## Results template
 
 Populate a separate `results.md` after testing. Include dataset counts, split protocol, model versions, threshold choices, per-category precision/recall, redaction metrics, latency, examples of failures and limitations. Do not invent scores or treat a successful demonstration as validation.
+
+## Document risk dataset (implemented collection protocol)
+See [training instructions](../training/README.md). Each independently seeded base layout and all its variants stay in a single split. The default attempts 96 synthetic text-only outcomes; no count, class balance or accuracy is asserted before collection. A positive label denotes incomplete coverage of at least one required transformed glyph mask. Known withheld cases are reported separately. Compare the learned MLP against the confidence/retry/empty-result rule; choose the threshold on validation only, report held-out failure recall, false-safe rate, precision and proceed coverage. Neither this domain nor the glyph cutoff establishes portrait or full-document anonymization.

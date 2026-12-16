@@ -142,3 +142,5 @@ Resume from feae13a after interrupted work; no intervening commits. Added a late
 
 ### Workspace visual refinement
 Added real DOM track/thumb elements using the native checkbox state (no duplicate event handler), SVG heading/row/action icons, compact layout refinements and improved actual-report charts with loss axes, per-epoch tooltips, best validation epoch, and proceed/withhold comparison. Existing models and processing choices unchanged. Reduced-motion and native keyboard input retained. Browser rendering and animation still require native validation.
+
+Verification: isolated copies of the three new preview-worker tests passed (3 passed in 0.28 s). A Chromium offline test with native checkbox markup and the committed enhancement/transition rules verified state toggling and a measured intermediate overshoot before the 20 px resting position. The full Gradio browser integration could not be exercised in this environment (localhost browser navigation blocked; installed Gradio 6.5.1 rather than project 6.33.0; GitHub clone unavailable). Full Windows regression suite, native camera FPS and integrated visual checks remain pending.

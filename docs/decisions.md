@@ -58,3 +58,6 @@ Use pretrained YuNet and Open-LPR YOLOX-tiny on each frame of a short CFR MP4. K
 
 ## D014 — Explicit local-review video continuity
 The initial 923-frame surveillance run produced 377 black placeholders, and playback was visibly disruptive. Keep the conservative default but offer an explicitly selected local-review draft: when both detectors complete successfully with zero findings, preserve the source frame, mark every draft frame and count empty-review frames. This is not a protected release or a fallback for errors. Unknown actions, inconsistent results and exceptions abort publication. Review and correct missed redactions before any disclosure. Temporal smoothing and tracking remain unimplemented.
+
+## D015 — Bounded experimental temporal masking
+Use optional short-gap local template matching for recorded surveillance, not identities or presenter authorization. Preserve current detections and supplement only short successful motion estimates. Reject ambiguous/low-quality matches and reset on large scene changes. Eight-frame maximum gap is a heuristic. No stale-coordinate fallback, no replacement of full per-frame detection. Native video quality remains pending.

@@ -18,7 +18,7 @@ class SurveillanceResult:
     action: str
 
 
-def process_surveillance(image: np.ndarray, faces: Detector, plates: Detector):
+def process_surveillance(image: np.ndarray, faces: Detector, plates: Detector, *, temporal=None):
     start = perf_counter()
     face_regions = faces.detect(image)
     face_ms = (perf_counter()-start)*1000
@@ -29,6 +29,8 @@ def process_surveillance(image: np.ndarray, faces: Detector, plates: Detector):
             r.category != "license_plate" for r in plate_regions):
         raise ValueError("Unexpected surveillance detection category")
     regions = face_regions + plate_regions
+    if temporal is not None:
+        regions = temporal.update(image, regions)
     # A zero-detection frame is not evidence that the frame is safe.
     output = opaque_mask(image, regions) if regions else None
     return SurveillanceResult(output, len(face_regions), len(plate_regions),

@@ -172,3 +172,13 @@ python -m parda.video_probe local/pakistan-cctv.mp4 --seconds 7.5 17.5 20 22.5 -
 ```
 
 Outputs are unredacted local diagnostics. The provisional .08 threshold can be changed with --rtdetr-threshold; scores are not calibrated. If full-scene diagnostics are acceptable, use --rtdetr with video_demo for a local review draft. YOLOX remains default. --detail-plates also works with the alternative but increases inference cost. Review missed plates and faces; no tracking or face improvements claimed.
+
+### Experimental temporal mask stabilization
+
+For local video review, use:
+
+```powershell
+python -m parda.video_demo local/pakistan-cctv.mp4 outputs/pakistan-stable-v4.mp4 --review-copy --rtdetr --stabilize
+```
+
+Both detectors still run on every frame. Short-gap motion matching may preserve masks for up to eight consecutive missed frames. Ambiguous or low-quality matches are discarded; fresh boxes are always retained. This does not guarantee continuous coverage, and can propagate false positives or drift. No persistent tracking data. Inspect the full output locally. The default pipeline is unchanged; the option requires no new package or model.

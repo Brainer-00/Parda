@@ -24,7 +24,10 @@ class LiveDocument:
         except UnresolvedFieldError:
             return DocumentPreview(np.zeros_like(image), "withhold: unresolved field")
         if not any(n for k, n in result.masked.items() if k != "face"):
-            return DocumentPreview(np.zeros_like(image), "withhold: no sensitive text localized")
+            diagnostics = result.ocr_diagnostics
+            lines = diagnostics.line_count if diagnostics is not None else 0
+            return DocumentPreview(np.zeros_like(image),
+                                   f"withhold: no sensitive text localized | OCR lines={lines}")
         counts = ", ".join(f"{k}={v}" for k, v in sorted(result.masked.items()))
         return DocumentPreview(result.image,
                                f"local_review_only | masked: {counts} | "

@@ -49,3 +49,5 @@ An explicitly selected local-review video draft can contain original visible con
 
 
 The initial local browser camera tab acquires frames through native OpenCV and sends only processed JPEG previews to the browser as in-memory data URIs, without application-created preview files. It does not record audio or video. A matched presenter may be visible in the processed preview, and missed faces remain a risk. Browser/OS memory and framework behavior are outside an absolute no-retention guarantee. Use one local tab, stop the camera and close the server when finished; camera release on browser disconnect is not yet verified.
+
+The optional private document framing snapshot is an explicit exception to the processed-only preview: it displays one unredacted still in a separate labeled local panel after confirmation. It is not a redaction output or fallback. Use fictional test cards, hide before screen sharing, and stop the camera to clear the panel. Browser memory may retain data; no application-created snapshot file.

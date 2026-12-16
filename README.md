@@ -198,3 +198,5 @@ Open http://127.0.0.1:7860 if the browser does not open. Use one local browser t
 
 ### Live document preview
 Select document in the Live camera tab and press Start camera. Use a fictional card close to the camera, held steady. Requests 1280x720 and samples at a nominal two-second interval. Public policy masks supported detected fields and faces. Empty sensitive-text findings or unresolved labels withhold the sample. No recording, no raw preview, no live ANN claim. Inspect every provisional result. Stop camera before leaving. Switching modes via Start clears enrollment. No new packages.
+
+If document preview is withheld, check the governance status above the preview. Empty OCR findings remain withheld. Optional private document framing is a separate, explicitly confirmed unredacted still snapshot for fictional cards only; never a raw fallback or protected export. Hide it before sharing your screen. Start/stop clears it; no application-created snapshot file.

@@ -136,3 +136,21 @@ def test_unavailable_document_mode_stops_camera():
     with pytest.raises(ValueError):
         c.start(mode="document")
     assert not c.active and not cap.opened
+
+
+def test_private_framing_requires_active_document_and_confirmation():
+    c = CameraSession(Presenter(), Capture, document=Presenter())
+    with pytest.raises(ValueError):
+        c.framing_snapshot(confirmed=True)
+    c.start()
+    with pytest.raises(ValueError):
+        c.framing_snapshot(confirmed=True)
+    c.start(mode="document")
+    with pytest.raises(ValueError):
+        c.framing_snapshot()
+    snapshot = c.framing_snapshot(confirmed=True)
+    assert np.all(snapshot == 200)
+    assert not np.shares_memory(snapshot, c.capture.frame)
+    c.stop()
+    with pytest.raises(ValueError):
+        c.framing_snapshot(confirmed=True)

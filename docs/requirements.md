@@ -32,3 +32,5 @@ Status: proposed. IDs identify requirements for implementation and testing.
 ## Definition of done
 
 A requirement is complete only after a reproducible test or demonstration has been recorded. Tests must include detection misses, false positives, policy override behavior, and processing failure. A functioning preview alone is not evidence of safe external livestreaming.
+
+Workspace integration acceptance: still Images provides a separate faces/plates mode and explicit zero-selection/withhold feedback (F01/F04/F09). Video derives a browser-compatible H.264 preview from the verified download and retains that download on preview failure (F02/F11). Both camera modes must return a protected first frame, keep native capture actions on one reader thread, report unavailable devices without displaying raw frames, and stop/clear after navigation (F03/F11/F14). Mock-device and real Gradio event serialization tests are not a substitute for Windows camera or browser-render validation.

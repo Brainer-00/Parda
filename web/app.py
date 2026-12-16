@@ -3,6 +3,7 @@ import base64
 import os
 from pathlib import Path
 from time import monotonic
+from tempfile import TemporaryDirectory
 
 os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 os.environ.setdefault("OPENCV_FORCE_DNN_ENGINE", "4")
@@ -15,7 +16,8 @@ from parda.faces import FaceDetector
 from parda.presenter import FaceComparison, PresenterSession
 from parda.live_document import LiveDocument
 from parda.text import TextDetector
-from .services import CATEGORIES, FACE_MODEL, policy_from_switches, image_job, save_image, output_path, video_job
+from .services import (CATEGORIES, FACE_MODEL, policy_from_switches, image_job,
+                       surveillance_image_job, save_image, output_path, video_job, prepare_video_preview)
 from .metrics import stats, report_html
 from .theme import make_theme
 from .activity import EMBLEM, activity_text, stream_job
@@ -23,6 +25,8 @@ from .preview import LatestCapture, PreviewPump
 from .icons import icon
 
 ROOT = Path(__file__).resolve().parent
+DOCUMENT = "Documents & portraits"
+SURVEILLANCE = "Faces & number plates"
 PAGES = ("Images", "Video", "Live camera", "Presenter", "Model")
 EMPTY = '<div class="parda-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span>Camera inactive</span></div>'
 IDLE = stats([("Regions", "—"), ("Latency", "—"), ("Assessment", "—")])
@@ -57,75 +61,115 @@ def activity_panel():
     return panel, detail
 
 
+def job_error(error, media):
+    if isinstance(error, FileNotFoundError):
+        return "Stopped · required file or model is missing. Check setup."
+    if isinstance(error, ValueError):
+        return f"Stopped · invalid {media}, unsupported size, missing model or unresolved detection."
+    return f"Stopped · {type(error).__name__}. Check terminal and retry."
+
+
 def image_workspace(common):
     title("Images")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3, min_width=320):
             source = gr.Image(type="numpy", image_mode="RGB", sources=["upload"], format="png",
                               label="Original", height=320, buttons=["fullscreen"],
-                              elem_classes=["parda-media"])
-            compare = gr.ImageSlider(label="Before / after · private review", interactive=False,
-                                     format="png", height=380, buttons=["fullscreen"], elem_classes=["parda-media"])
+                              elem_classes=["parda-media"], elem_id="image-source")
+            status = gr.Textbox(value="Ready · select an image and redaction mode",
+                                show_label=False, interactive=False, elem_classes=["parda-status"])
             busy, activity = activity_panel()
+            result_view = gr.Image(label="Redacted image", interactive=False, type="filepath",
+                                   format="png", height=400, buttons=["fullscreen"],
+                                   elem_classes=["parda-media", "parda-result"], elem_id="image-result")
+            with gr.Accordion("Compare original and redacted · private review", open=False, visible=False) as comparison:
+                compare = gr.ImageSlider(label="Before / after", interactive=False,
+                                         format="png", height=400, buttons=["fullscreen"],
+                                         elem_classes=["parda-media"])
             metrics = gr.HTML(IDLE)
-            status = gr.Textbox(value="Ready", show_label=False, interactive=False, elem_classes=["parda-status"])
         with gr.Column(scale=1, min_width=240, elem_classes=["parda-panel"]):
-            gr.HTML('<div class="parda-section-title">'+icon("scan")+'<h3>Redaction</h3></div>')
-            chosen = switches()
-            gr.Markdown("Off leaves that category visible.", elem_classes=["parda-muted"])
-            gr.HTML('<div class="parda-section-title">'+icon("ann")+'<h3>Self-assessment</h3></div>')
-            assess = gr.Checkbox(value=False, label="Risk assessment", container=False, elem_classes=["parda-switch","parda-icon-ann"])
-            gr.Markdown("ANN: fictional text-only documents, all categories on.", elem_classes=["parda-muted"])
+            mode = gr.Radio([DOCUMENT, SURVEILLANCE], value=DOCUMENT, label="Image type",
+                            elem_classes=["parda-segment"])
+            with gr.Column() as document_settings:
+                gr.HTML('<div class="parda-section-title">'+icon("scan")+'<h3>Redaction</h3></div>')
+                chosen = switches()
+                gr.Markdown("Off leaves that category visible.", elem_classes=["parda-muted"])
+                gr.HTML('<div class="parda-section-title">'+icon("ann")+'<h3>Self-assessment</h3></div>')
+                assess = gr.Checkbox(value=False, label="Risk assessment", container=False, elem_classes=["parda-switch","parda-icon-ann"])
+                gr.Markdown("ANN: fictional text-only documents, all categories on.", elem_classes=["parda-muted"])
+            with gr.Column(visible=False) as surveillance_settings:
+                detector = gr.Radio(["RT-DETR","YOLOX"], value="RT-DETR", label="Plate detector",
+                                    elem_classes=["parda-segment"])
+                gr.Markdown("Faces and number plates are concealed. No document OCR or ANN in this mode.",
+                            elem_classes=["parda-muted"])
             run = gr.Button("Process image", variant="primary", elem_classes=["parda-action","parda-btn-scan"])
             reset = gr.Button("Reset", variant="secondary",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted PNG", interactive=False)
 
-    def process(rgb, use_ann, *selected):
-        yield None, None, IDLE, "Processing…", gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
+    def process(rgb, kind, model, use_ann, *selected):
+        yield None, None, None, IDLE, "Processing…", gr.update(open=False,visible=False), gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
         def job(emit):
             captions = {"Preparing image": "Checking input and redaction settings",
                         "Loading detectors": "Initializing neural models",
                         "Detecting faces": "Locating faces and portraits",
+                        "Detecting faces and plates": "Locating sensitive regions",
                         "Reading document text": "Recognizing sensitive fields",
                         "Applying redaction masks": "Concealing selected regions",
                         "Assessing disclosure risk": "Evaluating ANN and governance rules"}
-            result, decision, allowed = image_job(rgb, selected, use_ann,
-                                                 stage=lambda name: emit(name, captions.get(name, "")))
+            stage = lambda name: emit(name, captions.get(name, ""))
+            if kind == DOCUMENT:
+                result, decision, allowed = image_job(rgb, selected, use_ann, stage=stage)
+                score = ("Outside domain" if decision and decision.score is None else
+                         f"{decision.score:.4f}" if decision else "Off")
+                info = stats([("Regions masked",sum(result.masked.values())),
+                              ("Latency",f"{result.face_ms+result.ocr_ms:.0f} ms"),
+                              ("ANN score",score),("Labels kept",result.labels_preserved),
+                              ("Full-line masks",result.label_fallbacks)])
+                counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
+                reason = decision.reason.replace("_"," ") if decision and decision.action=="withhold" else "No selected detections. For vehicle plates, choose Faces & number plates."
+            elif kind == SURVEILLANCE:
+                result = surveillance_image_job(rgb, model, stage=stage)
+                allowed = result.image is not None
+                info = stats([("Faces",result.face_count),("Plate candidates",result.plate_candidates),
+                              ("Latency",f"{result.face_ms+result.plate_ms:.0f} ms")])
+                counts = f"{result.face_count} faces · {result.plate_candidates} plate candidates"
+                reason = "No faces or plates detected. Review the original; no export was created."
+            else:
+                raise ValueError("Invalid image type")
             path = None
             if allowed:
                 emit("Preparing download", "Encoding redacted PNG")
                 path = output_path(".png")
                 save_image(result.image, path)
-            return result, decision, allowed, path
+            return path, info, counts, reason
         try:
-            for kind, payload in stream_job(job):
-                if kind == "progress":
-                    yield gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), activity_text(*payload), gr.skip()
+            for event, payload in stream_job(job):
+                if event == "progress":
+                    yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
                 else:
-                    result, decision, allowed, path = payload
-            score = ("Outside domain" if decision and decision.score is None else
-                     f"{decision.score:.4f}" if decision else "Off")
-            info = stats([("Regions masked",sum(result.masked.values())),
-                          ("Latency",f"{result.face_ms+result.ocr_ms:.0f} ms"),
-                          ("ANN score",score),("Labels kept",result.labels_preserved),
-                          ("Full-line masks",result.label_fallbacks)])
-            counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
-            if not allowed:
-                reason = decision.reason if decision and decision.action=="withhold" else "No selected detections"
-                yield None, None, info, "Withheld · " + reason.replace("_"," "), gr.Column(visible=False), "", gr.Button(interactive=True)
-                return
-            yield (rgb, cv2.cvtColor(result.image, cv2.COLOR_BGR2RGB)), str(path), info, "Review before sharing · " + counts, gr.Column(visible=False), "", gr.Button(interactive=True)
+                    path, info, counts, reason = payload
         except Exception as error:
-            yield None, None, IDLE, f"Stopped · {type(error).__name__}", gr.Column(visible=False), "", gr.Button(interactive=True)
+            yield None,None,None,IDLE,job_error(error, "image"),gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+            return
+        if path is None:
+            yield None,None,None,info,"Withheld · "+reason,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+            return
+        # Deliver the actual redacted image and download independently of the slider.
+        yield str(path),None,str(path),info,"Review before sharing · "+counts,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+        yield gr.skip(),(rgb,str(path)),gr.skip(),gr.skip(),gr.skip(),gr.update(visible=True,open=False),gr.skip(),gr.skip(),gr.skip()
 
-    outputs = [compare,download,metrics,status,busy,activity,run]
-    run.click(process,[source,assess,*chosen],outputs,show_progress="hidden",**common)
+    outputs = [result_view,compare,download,metrics,status,comparison,busy,activity,run]
+    run.click(process,[source,mode,detector,assess,*chosen],outputs,show_progress="hidden",**common)
     def clear_result():
-        return None,None,IDLE,"Ready",gr.Column(visible=False),"",gr.Button(interactive=True)
-    for control in [source,assess,*chosen]:
+        return None,None,None,IDLE,"Ready",gr.update(visible=False,open=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+    for control in [source,detector,assess,*chosen]:
         control.input(clear_result,None,outputs,show_progress="hidden",**common)
-    reset.click(lambda: (None,*clear_result(),False,*([True]*len(chosen))),
-                None,[source,*outputs,assess,*chosen],**common)
+    def change_mode(kind):
+        return (*clear_result(),gr.Column(visible=kind==DOCUMENT),gr.Column(visible=kind==SURVEILLANCE))
+    mode.input(change_mode,mode,[*outputs,document_settings,surveillance_settings],show_progress="hidden",**common)
+    reset.click(lambda: (None,*clear_result(),DOCUMENT,"RT-DETR",False,*([True]*len(chosen)),
+                         gr.Column(visible=True),gr.Column(visible=False)),
+                None,[source,*outputs,mode,detector,assess,*chosen,document_settings,surveillance_settings],**common)
 
 
 def video_workspace(common):
@@ -133,10 +177,11 @@ def video_workspace(common):
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
             source = gr.File(file_types=[".mp4"],type="filepath",label="Upload MP4 · up to 60 seconds",elem_classes=["parda-media"])
-            preview = gr.Video(label="Processed video",interactive=False,height=440,buttons=[],elem_classes=["parda-media"])
+            status = gr.Textbox(value="Ready · upload an MP4",show_label=False,interactive=False,elem_classes=["parda-status"])
             busy, activity = activity_panel()
+            preview = gr.Video(label="Processed video",interactive=False,height=440,buttons=[],
+                               elem_classes=["parda-media","parda-result"],elem_id="video-result")
             metrics = gr.HTML(IDLE)
-            status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
             gr.HTML('<div class="parda-section-title">'+icon("video")+'<h3>Surveillance</h3></div>')
             detector = gr.Radio(["RT-DETR","YOLOX"],value="RT-DETR",label="Plate detector",elem_classes=["parda-segment"])
@@ -178,10 +223,18 @@ def video_workspace(common):
                           ("Throughput",f"{summary.frames/max(summary.elapsed_seconds,1e-9):.2f} fps"),
                           ("Tracked frames",temporal.propagated_frames if temporal else 0),
                           ("Black frames",summary.withheld_frames)])
-            yield None,str(dest),info,"Review the complete clip · audio removed",gr.Column(visible=True),activity_text("Preparing preview","The MP4 download is ready"),gr.skip()
-            yield str(dest),gr.skip(),gr.skip(),gr.skip(),gr.Column(visible=False),"",gr.Button(interactive=True)
         except Exception as error:
-            yield None,None,IDLE,f"Stopped · {type(error).__name__}",gr.Column(visible=False),"",gr.Button(interactive=True)
+            yield None,None,IDLE,job_error(error,"video"),gr.Column(visible=False),"",gr.Button(interactive=True)
+            return
+        # Publish the verified export first; conversion failure must not clear it.
+        yield None,str(dest),info,"Download ready · preparing playback",gr.Column(visible=True),activity_text("Preparing preview","Encoding browser-compatible playback"),gr.skip()
+        with TemporaryDirectory(prefix="parda-preview-") as folder:
+            try:
+                playable = prepare_video_preview(dest,Path(folder)/"preview.mp4",summary)
+            except Exception as error:
+                yield None,gr.skip(),gr.skip(),f"Download ready · preview unavailable ({type(error).__name__}). Open the MP4 locally.",gr.Column(visible=False),"",gr.Button(interactive=True)
+                return
+            yield str(playable),gr.skip(),gr.skip(),"Review the complete clip · audio removed",gr.Column(visible=False),"",gr.Button(interactive=True)
 
     outputs = [preview,download,metrics,status,busy,activity,run]
     run.click(process,[source,detector,stabilize,review],outputs,show_progress="hidden",**common)
@@ -198,8 +251,8 @@ def camera_workspace(camera, pump, mode, common):
     title("Live camera" if mode=="document" else "Presenter")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
-            preview = gr.HTML(EMPTY,elem_classes=["parda-viewfinder"])
             status = gr.Textbox(value="Ready",show_label=False,interactive=False,elem_classes=["parda-status"])
+            preview = gr.HTML(EMPTY,elem_classes=["parda-viewfinder"],elem_id=f"{mode}-preview")
         with gr.Column(scale=1,min_width=240,elem_classes=["parda-panel"]):
             gr.HTML('<div class="parda-section-title">'+icon("camera")+'<h3>Camera</h3></div>')
             index = gr.Dropdown(["0","1","2"],value="0",label="Device")
@@ -217,61 +270,77 @@ def camera_workspace(camera, pump, mode, common):
             stop = gr.Button("Stop camera",variant="stop",elem_classes=["parda-btn-stop"])
             gr.Markdown("Review only · missed details may be visible.",elem_classes=["parda-muted"])
     timer = gr.Timer(.08,active=False)
+    def failure(error):
+        if error == "CameraUnavailableError":
+            return "Camera unavailable · close Camera/Teams/Zoom, check Windows camera permissions or try another device."
+        if error == "CameraFrameError":
+            return "Camera stopped · no valid frame received. Reconnect or try another device."
+        return f"Camera stopped · {error}. Check terminal and retry."
+
+    def render_sample(sample):
+        result,ms,fps = sample
+        if mode=="document":
+            message = result.status.replace("local_review_only | ","").replace(" | "," · ")
+        else:
+            message = f"{result.detected} faces · {result.masked} masked · {result.retained} retained"
+            if not result.detected:
+                message += " · no face detected; preview withheld"
+        return preview_html(result.image),message+f" · {ms:.0f} ms · {fps:.1f} processed FPS"
+
     def begin(device,*selection):
+        yield '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first protected frame")+"</div>","Opening camera…",gr.update(value=.08,active=False)
         try:
-            pump.stop()
-            camera.start(int(device),mode=mode)
-            if mode=="document":
-                camera.document.policy = policy_from_switches(selection)
-            pump.resume()
-            return '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first processed frame")+"</div>","Starting…",gr.Timer(value=.08,active=True)
+            policy = policy_from_switches(selection) if mode=="document" else None
+            pump.start(int(device),mode=mode,policy=policy)
+            sample,error = pump.take(wait=3)
+            if error:
+                pump.stop()
+                yield EMPTY,failure(error),gr.update(value=.08,active=False)
+            elif sample is not None and camera.active:
+                image,message = render_sample(sample)
+                yield image,message,gr.update(value=.08,active=True)
+            elif camera.active:
+                yield gr.skip(),"Camera open · processing first frame",gr.update(value=.08,active=True)
+            else:
+                yield EMPTY,"Camera stopped",gr.update(value=.08,active=False)
         except Exception as error:
             pump.stop()
-            return EMPTY,f"Stopped · {type(error).__name__}",gr.Timer(active=False)
+            yield EMPTY,failure(type(error).__name__),gr.update(value=.08,active=False)
+
     def tick():
         if camera.mode != mode:
-            return EMPTY,"Ready",gr.Timer(active=False)
+            return gr.skip(),gr.skip(),gr.update(value=.08,active=False)
         sample,error = pump.take()
         if error:
             pump.stop()
-            return EMPTY,f"Stopped · {error}",gr.Timer(active=False)
+            return EMPTY,failure(error),gr.update(value=.08,active=False)
         if not camera.active:
-            return EMPTY,"Ready",gr.Timer(active=False)
+            # A queued tick must not erase a useful failure/stop message.
+            return gr.skip(),gr.skip(),gr.update(value=.08,active=False)
         if sample is None:
             return gr.skip(),gr.skip(),gr.skip()
         try:
-            result,ms,fps = sample
-            if mode=="document":
-                message = result.status.replace("local_review_only | ","").replace(" | "," · ")
-            else:
-                message = f"{result.detected} faces · {result.masked} masked · {result.retained} retained"
-            return preview_html(result.image),message+f" · {ms:.0f} ms · {fps:.1f} processed FPS",gr.skip()
+            image,message = render_sample(sample)
+            return image,message,gr.skip()
         except Exception as error:
             pump.stop()
-            return EMPTY,f"Stopped · {type(error).__name__}",gr.Timer(active=False)
+            return EMPTY,failure(type(error).__name__),gr.update(value=.08,active=False)
     def end():
         pump.stop()
-        return EMPTY,"Camera stopped",gr.Timer(active=False)
+        return EMPTY,"Camera stopped",gr.update(value=.08,active=False)
     outputs = [preview,status,timer]
-    start.click(begin,[index,*chosen],outputs,**common)
+    start.click(begin,[index,*chosen],outputs,show_progress="hidden",**common)
     stop.click(end,None,outputs,**common)
     timer.tick(tick,None,outputs,show_progress="hidden",trigger_mode="once",**common)
     if mode=="presenter":
         def authorize():
             try:
-                pump.pause()
-                camera.enroll(consent=True)
+                pump.change_enrollment(True)
                 return EMPTY,"Presenter enrolled"
             except Exception:
-                return EMPTY,"Enrollment failed · face camera alone"
-            finally:
-                if camera.active:
-                    pump.resume()
+                return EMPTY,"Enrollment failed · start camera and face it alone"
         def revoke():
-            pump.pause()
-            camera.clear()
-            if camera.active:
-                pump.resume()
+            pump.change_enrollment(False)
             return EMPTY,"Enrollment cleared"
         enroll.click(authorize,None,[preview,status],**common)
         clear.click(revoke,None,[preview,status],**common)
@@ -302,7 +371,7 @@ def build(camera, pump=None):
         def navigate(page):
             pump.stop()
             return (*[gr.Column(visible=page==name) for name in PAGES],
-                    EMPTY,"Ready",gr.Timer(active=False),EMPTY,"Ready",gr.Timer(active=False))
+                    EMPTY,"Ready",gr.update(value=.08,active=False),EMPTY,"Ready",gr.update(value=.08,active=False))
         nav.change(navigate,nav,[images,videos,live,presenter,model,*live_outputs,*presenter_outputs],
                    show_progress="hidden",**common)
         demo.unload(pump.stop)

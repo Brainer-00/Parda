@@ -1,8 +1,8 @@
 # Privacy notice
 
-Version 0.1 · Design-stage draft · 8 December 2026
+Version 0.2 · Prototype notice · 17 December 2026
 
-This notice describes the intended behavior of Parda, a local visual redaction project. Initial image redaction and category controls are implemented and tested on fictional fixtures. Short recorded surveillance video export is implemented provisionally; live media and web support are not yet implemented. The application has not undergone a privacy audit. This notice must be reviewed against actual behavior before any release or use with personal data.
+This notice describes the current local visual-redaction prototype and its intended safeguards. Image redaction, category controls, recorded surveillance review, sampled document camera and presenter camera workspaces are implemented. Earlier local demonstrations used fictional or authorized fixtures; the latest hardware/browser integration still needs native validation. The application has not undergone a privacy audit. Review this notice against actual behavior before any release or personal-data use.
 
 ## What Parda processes
 
@@ -54,3 +54,5 @@ Live document review displays each successfully scanned sample with detected reg
 
 
 The browser workspace has private original image upload and before/after comparison; the comparison is not a release view. File uploads and component previews may create local Gradio cache files, separate from application outputs/workspace. A periodic one-hour age cache cleanup is configured, not a guarantee of immediate deletion. Only processed image/video files are offered as explicit exports. Switching workspace stops camera and clears enrollment. Review video may contain missed details; do not publish without checking. Theme and logo are local assets, no remote font or theme fetch.
+
+Browser video playback uses a temporary H.264 copy of the already verified redacted export, not the original upload; FFmpeg maps only its video stream and removes metadata and other streams. The temporary staging directory is removed on normal completion or handled failure; Gradio may retain a separate local preview cache subject to periodic cleanup. If playback conversion fails, only the previously verified processed download remains available. Still surveillance photos use the same face/plate policy as recorded surveillance; empty results remain withheld, not silently exported. Camera backend startup and failure handling do not introduce raw browser preview or recordings.

@@ -1,6 +1,7 @@
 """Browser-independent orchestration; keep original inference and export rules."""
 from pathlib import Path
 from uuid import uuid4
+import subprocess
 
 import cv2
 import numpy as np
@@ -14,7 +15,7 @@ from parda.plates import PlateDetector
 from parda.rtdetr import RTDETRPlateDetector
 from parda.surveillance import process_surveillance
 from parda.temporal import TemporalMasks
-from parda.video import export_video
+from parda.video import export_video, verify_export
 
 CATEGORIES = (("face", "Faces / portraits"), ("name", "Names"),
               ("cnic", "CNIC"), ("student_id", "Student / registration ID"),
@@ -39,16 +40,20 @@ def output_path(suffix):
     return folder / ("parda-" + uuid4().hex[:16] + suffix)
 
 
-def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage=None):
-    """Return only permitted result; do not expose a withheld image."""
+def validated_image(rgb):
     if (not isinstance(rgb, np.ndarray) or rgb.dtype != np.uint8
             or rgb.ndim != 3 or rgb.shape[2] != 3 or not rgb.size
             or rgb.shape[0]*rgb.shape[1] > 24_000_000):
         raise ValueError("Upload a valid RGB image (max 24 megapixels)")
+    return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+
+def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage=None):
+    """Return only permitted result; do not expose a withheld image."""
+    image = validated_image(rgb)
     if stage is not None:
         stage("Preparing image")
     policy = policy_from_switches(switches)
-    image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     if assess and model is None:
         model = RiskModel.load(Path("models/document_risk.json"))
     if stage is not None:
@@ -60,6 +65,24 @@ def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage
     decision = assess_document(image, result, policy, model) if assess else None
     permitted = bool(result.masked) and (decision is None or decision.action != "withhold")
     return result, decision, permitted
+
+
+def surveillance_image_job(rgb, detector, *, faces=None, plates=None, stage=None):
+    """Apply the existing surveillance policy to a still photo; no document ANN."""
+    image = validated_image(rgb)
+    if detector not in {"RT-DETR", "YOLOX"}:
+        raise ValueError("Unsupported detector")
+    if stage is not None:
+        stage("Loading detectors")
+    faces = faces if faces is not None else FaceDetector(FACE_MODEL)
+    plates = plates if plates is not None else plate_detector(detector)
+    if stage is not None:
+        stage("Detecting faces and plates")
+    return process_surveillance(image, faces, plates)
+
+
+def plate_detector(detector):
+    return RTDETRPlateDetector() if detector == "RT-DETR" else PlateDetector()
 
 
 def save_image(image, path):
@@ -76,7 +99,7 @@ def video_job(source, destination, detector, stabilize, review, progress=None, s
     if stage is not None:
         stage("Loading detectors")
     faces = FaceDetector(FACE_MODEL)
-    plates = RTDETRPlateDetector() if detector == "RT-DETR" else PlateDetector()
+    plates = plate_detector(detector)
     temporal = TemporalMasks() if stabilize else None
     if stage is not None:
         stage("Redacting video")
@@ -84,3 +107,28 @@ def video_job(source, destination, detector, stabilize, review, progress=None, s
                            lambda frame: process_surveillance(frame, faces, plates, temporal=temporal),
                            review_copy=review, progress=progress, stage=stage)
     return summary, temporal
+
+
+def prepare_video_preview(source, destination, summary):
+    """Encode only the verified redacted export, not the source upload.
+
+    The wheel supplies FFmpeg on Windows even when the executable is not on
+    PATH. The original export remains the downloadable, verified artifact.
+    """
+    import imageio_ffmpeg
+
+    if destination.exists() or source.resolve() == destination.resolve():
+        raise ValueError("Require a new preview path")
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error",
+               "-i", str(source), "-map", "0:v:0", "-an", "-sn", "-dn",
+               "-map_metadata", "-1", "-c:v", "libx264", "-preset", "ultrafast",
+               "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+               "-n", str(destination)]
+    try:
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=180)
+        verify_export(destination, summary.fps, summary.frames, summary.width, summary.height)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return destination

@@ -1,0 +1,220 @@
+"""Exercise actual Gradio 6.x event serialization with fictional inputs.
+
+Detectors/camera are fakes; video encoding, raster masking, file postprocessing
+and event payloads are real. No hardware, personal media or model downloads.
+"""
+import asyncio
+from pathlib import Path
+from time import sleep
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+from parda.camera import CameraSession
+from parda.live_document import DocumentPreview
+from parda.redaction import Region
+from web import app, services
+from gradio.state_holder import SessionState
+from web.preview import LatestCapture, PreviewPump
+
+
+def event(demo, name, output_id=None):
+    return next(fn for fn in demo.fns.values()
+                if fn.name == name and (output_id is None or
+                getattr(fn.outputs[0], "elem_id", None) == output_id))
+
+
+def call(demo, fn, inputs):
+    async def run():
+        state = SessionState(demo)
+        result = await demo.process_api(fn, inputs, state=state)
+        events = [result["data"]]
+        while result["is_generating"]:
+            result = await demo.process_api(fn, inputs, state=state, iterator=result["iterator"])
+            if result["is_generating"]:
+                events.append(result["data"])
+        return events
+    return asyncio.run(run())
+
+
+def file_payload(path):
+    return {"path": str(path), "meta": {"_type": "gradio.FileData"}}
+
+
+class Detector:
+    def __init__(self, regions):
+        self.regions = regions
+    def detect(self, image):
+        return list(self.regions)
+
+
+@pytest.fixture
+def workspace(monkeypatch, tmp_path):
+    monkeypatch.setattr(services, "FaceDetector", lambda *_: Detector([]))
+    monkeypatch.setattr(services, "TextDetector", lambda: Detector([Region("phone", 10, 10, 20, 10, .99)]))
+    monkeypatch.setattr(services, "RTDETRPlateDetector", lambda: Detector([Region("license_plate", 35, 24, 20, 10, .9)]))
+    monkeypatch.setattr(app, "output_path", lambda suffix: tmp_path / ("redacted" + suffix))
+    demo = app.build(SimpleNamespace(stop=lambda: None))
+    yield demo
+    demo.close()
+
+
+@pytest.mark.parametrize("mode", [app.DOCUMENT, app.SURVEILLANCE])
+def test_image_events_deliver_file_and_preview(workspace, tmp_path, mode):
+    source = tmp_path / "source.png"
+    assert cv2.imwrite(str(source), np.full((48,64,3),200,np.uint8))
+    events = call(workspace, event(workspace,"process","image-result"),
+                  [file_payload(source),mode,"RT-DETR",False,*([True]*7)])
+    publish = next(data for data in events if isinstance(data[0], dict) and "path" in data[0])
+    assert Path(publish[0]["path"]).is_file()
+    assert Path(publish[2]["path"]).is_file()
+    result = cv2.imread(publish[0]["path"])
+    assert result.min() == 0 and result.max() == 200
+    assert np.all(cv2.imread(str(source)) == 200)
+    assert any(isinstance(data[1], (list,tuple)) and len(data[1])==2 for data in events)
+
+
+def test_withheld_image_events_show_reason_without_export(workspace, tmp_path, monkeypatch):
+    monkeypatch.setattr(services,"TextDetector",lambda:Detector([]))
+    source = tmp_path / "source.png"
+    assert cv2.imwrite(str(source), np.full((48,64,3),200,np.uint8))
+    events = call(workspace, event(workspace,"process","image-result"),
+                  [file_payload(source),app.DOCUMENT,"RT-DETR",False,*([True]*7)])
+    assert events[-1][0] is None and events[-1][2] is None
+    assert "Withheld" in events[-1][4] and "number plates" in events[-1][4]
+    assert not (tmp_path/"redacted.png").exists()
+
+
+def synthetic_clip(path):
+    writer = cv2.VideoWriter(str(path),cv2.VideoWriter_fourcc(*"mp4v"),10,(64,48))
+    try:
+        assert writer.isOpened()
+        for _ in range(3):
+            writer.write(np.full((48,64,3),210,np.uint8))
+    finally:
+        writer.release()
+
+
+@pytest.mark.parametrize("fail_preview", [False, True])
+def test_video_events_preserve_export(workspace,tmp_path,monkeypatch,fail_preview):
+    source = tmp_path/"source.mp4"
+    synthetic_clip(source)
+    if fail_preview:
+        def fail(*args):
+            raise RuntimeError("preview failure")
+        monkeypatch.setattr(app,"prepare_video_preview",fail)
+    events = call(workspace,event(workspace,"process","video-result"),
+                  [file_payload(source),"RT-DETR",False,False])
+    published = next(data for data in events if isinstance(data[1],dict) and "path" in data[1])
+    assert Path(published[1]["path"]).is_file()
+    assert "Download ready" in published[3]
+    assert events[-1][-1]["interactive"] is True
+    assert events[-1][1].get("__type__") == "update"
+    if fail_preview:
+        assert events[-1][0] is None and "preview unavailable" in events[-1][3]
+    else:
+        preview = events[-1][0]
+        # Gradio caches the temporary H.264 file before the generator closes.
+        assert isinstance(preview,dict)
+        path = preview.get("path") or preview["video"]["path"]
+        cap = cv2.VideoCapture(path)
+        try:
+            assert cap.isOpened()
+            fourcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+            assert "".join(chr((fourcc >> 8*i) & 255) for i in range(4)).lower() in {"h264","avc1"}
+            frames = [cap.read()[1] for _ in range(3)]
+            assert not cap.read()[0]
+            assert all(frame[27:31,39:50].max() < 25 for frame in frames)
+        finally:
+            cap.release()
+
+
+class Device:
+    def __init__(self,index):
+        self.closed=False
+    def isOpened(self): return not self.closed
+    def set(self,prop,value): return True
+    def read(self):
+        sleep(.01)
+        return not self.closed,np.full((48,64,3),220,np.uint8)
+    def release(self): self.closed=True
+
+
+class Presenter:
+    def clear(self): self.enrolled=False
+    def enroll(self,image,*,consent): self.enrolled=consent
+    def process(self,image):
+        return SimpleNamespace(image=np.zeros_like(image),detected=1,
+                               masked=int(not self.enrolled),retained=int(self.enrolled))
+
+
+class Document:
+    def process(self,image):
+        return DocumentPreview(np.zeros_like(image),"local_review_only | masked: phone=1")
+
+
+@pytest.mark.parametrize("mode",["document","presenter"])
+def test_camera_start_publishes_first_protected_frame_and_stops(mode):
+    camera=CameraSession(Presenter(),lambda i:LatestCapture(i,Device),document=Document())
+    pump=PreviewPump(camera)
+    demo=app.build(camera,pump)
+    target=mode+"-preview"
+    try:
+        events=call(demo,event(demo,"begin",target),["0",*([True]*7 if mode=="document" else [])])
+        assert "Opening camera" in events[0][1]
+        assert "data:image/jpeg;base64," in events[-1][0]
+        assert events[-1][2]["active"] is True
+        assert camera.active
+        sleep(.06)
+        tick=call(demo,event(demo,"tick",target),[])[0]
+        assert "data:image/jpeg;base64," in tick[0] and "processed FPS" in tick[1]
+        if mode=="presenter":
+            call(demo,event(demo,"authorize"),[])
+            assert camera.presenter.enrolled
+            call(demo,event(demo,"revoke"),[])
+            assert not camera.presenter.enrolled
+        device=camera.capture.device
+        end=call(demo,event(demo,"end",target),[])[0]
+        assert end[2]["active"] is False and not camera.active and device.closed
+        assert "data:image" not in end[0]
+    finally:
+        pump.stop()
+        demo.close()
+
+
+def test_failed_camera_start_and_stale_tick_keep_error_message():
+    class Unavailable(Device):
+        def isOpened(self): return False
+
+    camera=CameraSession(Presenter(),lambda i:LatestCapture(i,Unavailable),document=Document())
+    pump=PreviewPump(camera)
+    demo=app.build(camera,pump)
+    try:
+        events=call(demo,event(demo,"begin","document-preview"),["0",*([True]*7)])
+        assert "Camera unavailable" in events[-1][1]
+        assert events[-1][2]["active"] is False
+        assert not camera.active and "data:image" not in events[-1][0]
+        tick=call(demo,event(demo,"tick","document-preview"),[])[0]
+        assert tick[1] == {"__type__":"update"} and tick[2]["active"] is False
+    finally:
+        pump.stop()
+        demo.close()
+
+
+def test_navigation_stops_capture_and_clears_authorization():
+    camera=CameraSession(Presenter(),lambda i:LatestCapture(i,Device),document=Document())
+    pump=PreviewPump(camera)
+    demo=app.build(camera,pump)
+    try:
+        call(demo,event(demo,"begin","presenter-preview"),["0"])
+        call(demo,event(demo,"authorize"),[])
+        assert camera.presenter.enrolled
+        cap=camera.capture.device
+        updates=call(demo,event(demo,"navigate"),["Model"])[0]
+        assert updates[4]["visible"] is True
+        assert updates[7]["active"] is False and updates[10]["active"] is False
+        assert cap.closed and not camera.active and not camera.presenter.enrolled
+    finally:
+        pump.stop()
+        demo.close()

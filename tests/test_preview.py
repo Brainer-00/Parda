@@ -83,3 +83,81 @@ def test_preview_failure_is_reported_without_cached_image():
         assert pump.take() == (None,"ValueError")
     finally:
         pump.stop()
+
+
+def test_capture_native_calls_stay_on_owner_thread():
+    from threading import get_ident
+    calls = []
+
+    class ThreadBound(Device):
+        def __init__(self,index):
+            self.owner = get_ident()
+            calls.append("open")
+            super().__init__(index)
+        def isOpened(self):
+            assert get_ident() == self.owner
+            return super().isOpened()
+        def set(self,prop,value):
+            assert get_ident() == self.owner
+            calls.append(("set",prop,value))
+            return True
+        def read(self):
+            assert get_ident() == self.owner
+            calls.append("read")
+            return super().read()
+        def release(self):
+            assert get_ident() == self.owner
+            calls.append("release")
+            super().release()
+
+    cap = LatestCapture(0,ThreadBound)
+    assert cap.set(3,640)
+    assert cap.set(4,480)
+    try:
+        assert cap.isOpened()
+        assert cap.read()[0]
+    finally:
+        cap.release()
+    assert calls[:4] == ["open",("set",3,640),("set",4,480),"read"]
+    assert calls[-1] == "release" and cap.device.closed
+
+
+def test_capture_tries_second_backend_after_first_frame_failure(monkeypatch):
+    from web import preview
+    devices = []
+
+    class BadDevice(Device):
+        def read(self):
+            return False,None
+
+    def create(index, backend):
+        device = BadDevice(index) if not devices else Device(index)
+        devices.append(device)
+        return device
+
+    monkeypatch.setattr(preview.sys,"platform","win32")
+    monkeypatch.setattr(preview.cv2,"VideoCapture",create)
+    cap = LatestCapture(0)
+    try:
+        assert cap.isOpened() and cap.read()[0]
+        assert len(devices)==2 and devices[0].closed
+    finally:
+        cap.release()
+    assert devices[1].closed
+
+
+def test_capture_unavailable_releases_all_attempts():
+    devices=[]
+    class NoFrame(Device):
+        def read(self): return False,None
+    def create(index):
+        device=NoFrame(index)
+        devices.append(device)
+        return device
+    cap=LatestCapture(0,create)
+    try:
+        assert not cap.isOpened()
+        assert cap.read() == (False,None)
+    finally:
+        cap.release()
+    assert devices[0].closed

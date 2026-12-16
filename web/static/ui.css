@@ -222,3 +222,14 @@
 .parda-icon-reset .parda-row-icon, #parda-shell button.parda-btn-reset::before, #parda-shell .parda-btn-reset button::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012a9%209%200%201%201%203%207M3%2012V4m0%208h8%22%2F%3E%3C%2Fsvg%3E");}
 
 .parda-icon-scan .parda-row-icon, #parda-shell button.parda-btn-scan::before, #parda-shell .parda-btn-scan button::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%208V3h5m8%200h5v5m0%208v5h-5m-8%200H3v-5M6%2012h12%22%2F%3E%3C%2Fsvg%3E");}
+
+/* Keep status next to the output rather than below the fold. */
+.parda-result {min-width:0!important;}
+.parda-result video,.parda-result img {object-fit:contain;max-width:100%;}
+.parda-viewfinder {overflow:hidden;min-height:240px;}
+.parda-viewfinder .parda-camera-frame {display:block;width:100%;height:auto;max-height:68vh;object-fit:contain;}
+.parda-status textarea {white-space:pre-wrap!important;overflow-wrap:anywhere;}
+@media(max-width:900px) {
+  .parda-workspace {flex-wrap:wrap!important;}
+  .parda-panel {max-width:none;min-width:0!important;width:100%;}
+}

@@ -8,3 +8,6 @@ onnxruntime==1.32.0
 
 # Local browser interface (initial webcam tab)
 gradio==6.33.0
+
+# Bundled FFmpeg for H.264 browser previews on Windows.
+imageio-ffmpeg==0.6.0

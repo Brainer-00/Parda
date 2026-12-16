@@ -6,6 +6,14 @@ import cv2
 import numpy as np
 
 
+class CameraUnavailableError(ValueError):
+    """The device did not open or produce its initial frame."""
+
+
+class CameraFrameError(ValueError):
+    """An active device did not produce a valid frame."""
+
+
 class CameraSession:
     def __init__(self, presenter, capture_factory=cv2.VideoCapture, *, document=None):
         self.presenter = presenter
@@ -27,10 +35,10 @@ class CameraSession:
             self.mode = mode
             try:
                 self.capture = self.capture_factory(index)
-                if not self.capture.isOpened():
-                    raise ValueError("Camera could not be opened")
                 self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280 if mode == "document" else 640)
                 self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if mode == "document" else 480)
+                if not self.capture.isOpened():
+                    raise CameraUnavailableError("Camera could not be opened")
             except Exception:
                 self.stop()
                 raise
@@ -49,7 +57,7 @@ class CameraSession:
         if (not ok or not isinstance(frame, np.ndarray) or frame.ndim != 3
                 or frame.shape[2] != 3 or not frame.size or frame.dtype != np.uint8):
             self.stop()
-            raise ValueError("Camera frame unavailable")
+            raise CameraFrameError("Camera frame unavailable")
         h, w = frame.shape[:2]
         limit = 1280 if self.mode == "document" else 640
         if max(h, w) > limit:

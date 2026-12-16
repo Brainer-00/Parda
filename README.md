@@ -4,7 +4,7 @@ Local visual redaction for photographs, recorded video and live camera feeds.
 
 Parda is a local-first tool under development for policy-driven visual redaction. It is intended for people preparing visual material for an audience: for example, a university media team publishing a registration tutorial, or a content creator demonstrating paperwork on camera. The objective is to conceal personal information without removing the useful parts of the material.
 
-**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 75 local tests passed. Short-video processing, processed live camera, a local web interface and trained neural self-assessment remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN training notebook is implemented, but no trained model or held-out ANN results yet. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
+**Status:** Combined face and structured OCR redaction and explicit policy overrides verified on the original fictional test fixture. Labelled name, student ID and address redaction verified on a second fictional fixture. 75 local tests passed. Short-video processing, processed live camera and a local web interface remain planned. Value-only masking passed initial native fixture checks with conservative full-line fallbacks; complete label preservation and broader pixel-coverage validation remain pending. Actual-outcome collection verified on 96 fictional samples (84 complete, 12 incomplete); the ANN was trained and evaluated in Colab (2/2 test failures caught, 15% test proceed coverage); local trained artifact verification is pending. Pretrained plate detection and consent-based presenter mode remain planned. Dedicated whole-card detection is deferred.
 
 ## Run the initial face-redaction check
 
@@ -87,7 +87,7 @@ Detection is automatic for enabled categories. A user may intentionally keep a f
 
 ## Development target
 
-The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR is integrated; a small trained self-assessment MLP is the remaining planned model.
+The initial target is CPU-based inference on consumer hardware, with a compatible camera for live input. Training may use a separate GPU-enabled environment and permitted data. Minimum hardware requirements and throughput targets will be established through reproducible benchmarks. The initial face-only implementation targets Python 3.12 and OpenCV 5.1. Neural OCR is integrated; a small self-assessment MLP has been trained in Colab; its experimental NumPy integration requires local verification.
 
 ## Safety and release boundaries
 
@@ -97,4 +97,12 @@ Parda is a research prototype, not a certified anonymization service or a substi
 
 ## Train document self-assessment
 
-See [training instructions](training/README.md) to collect numeric outcomes from actual local redaction and train the small MLP in Colab. No personal media is required. The model is not yet integrated into runtime governance.
+See [training instructions](training/README.md) to collect numeric outcomes from actual local redaction and train the small MLP in Colab. No personal media is required. The optional experimental governance gate is implemented for fictional text-only public documents; local trained artifact parity remains pending. It is not a validated privacy guarantee.
+
+After exporting the JSON weights from Colab, place them at `models/document_risk.json` and run:
+
+```powershell
+python -m parda.image_demo local/identity-test.png outputs/identity-risk-v1.png --risk-model models/document_risk.json
+```
+
+The experimental gate withholds export if the ANN or rule flags risk. It rejects custom policies and detected portraits rather than claiming an evaluated score outside its domain. No output file is expected for a withheld result. The original CLI without this option remains an ungoverned feasibility check, not a privacy guarantee.

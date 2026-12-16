@@ -13,8 +13,20 @@ The label is 1 if any required value's annotated glyph footprint is not complete
 
 The shared eight-feature schema is `document-text-v1`. Empty OCR has zero confidence, height and line count; no findings is not evidence of safety. Initial OCR confidence is recorded even for unclassified lines; retries count attempts. All normalization is fit on training only. The rule baseline holds low-confidence, retried or empty results.
 
-Open [document_risk.ipynb](document_risk.ipynb) in Colab, upload only the generated numeric CSV, and execute the cells. The notebook trains 8→16→8→1 (289 parameters), compares the rule baseline on validation/test, chooses the threshold on validation only, and exports candidate JSON weights and a non-content evaluation report. Do not upload actual documents. The exported artifact is not a runtime model yet; NumPy inference, parity checks and governance integration remain pending. Report the results even if the ANN performs worse than the rule.
+Open [document_risk.ipynb](document_risk.ipynb) in Colab, upload only the generated numeric CSV, and execute the cells. The notebook trains 8→16→8→1 (289 parameters), compares the rule baseline on validation/test, chooses the threshold on validation only, and exports candidate JSON weights and a non-content evaluation report. Do not upload actual documents. NumPy inference, parity checks and experimental CLI governance are implemented; actual trained artifact verification remains pending. Report the results even if the ANN performs worse than the rule.
 
 ## First verified collection
 
-At commit 91f4071, 75 local tests passed and all 96 samples were processed: train 48 covered/8 incomplete, validation 18/2, test 18/2. No withheld cases. Use this CSV for the first feasibility run; the small minority counts make held-out recall unstable. The notebook balances training classes only, additionally reports the conservative ANN-or-rule action, and exports validation-only parity probes. Do not tune using the test results. No trained weights or performance claim yet.
+At commit 91f4071, 75 local tests passed and all 96 samples were processed: train 48 covered/8 incomplete, validation 18/2, test 18/2. No withheld cases. Use this CSV for the first feasibility run; the small minority counts make held-out recall unstable. The notebook balances training classes only, additionally reports the conservative ANN-or-rule action, and exports validation-only parity probes. Do not tune using the test results. See the reported first training results in [project status](../docs/project-status.md).
+
+## Verify local inference
+
+Download the two exported JSON files from Colab and place them in `models/`. The weights are not bundled yet.
+
+```powershell
+python -m pytest -q
+python -c "from pathlib import Path; from parda.self_assessment import RiskModel; m=RiskModel.load(Path('models/document_risk.json')); print('Parity checks passed; threshold:', m.threshold)"
+python -m parda.image_demo local/identity-test.png outputs/identity-risk-v1.png --risk-model models/document_risk.json
+```
+
+The loader checks the exact feature schema, shape, finite values, normalization and validation reference scores. The opt-in gate combines ANN and rule flags using OR; a near-threshold score is also held to avoid rounding differences. This first model has high abstention and is only evaluated on fictional text-only public-policy samples. The absence of a detected face is not proof of a portrait-free document. Do not use this experiment as a guarantee on personal cards or other media.

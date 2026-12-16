@@ -53,3 +53,6 @@ See [training instructions](../training/README.md). Each independently seeded ba
 
 ### First observed dataset
 At commit 91f4071 the collector produced 96 processed outcomes from 24 base templates (84 covered, 12 incomplete; no withheld). See [project status](project-status.md) for split counts and the high-confidence failure example. This is provisional redaction coverage, not ANN accuracy. Balance only the training loss; report ANN, rule and their OR decision on the unchanged validation and test distributions. Two positive test outcomes are insufficient for a strong reliability claim.
+
+### First trained ANN result
+The validation-only threshold was 0.3347865641117096. On 20 held-out test outcomes, the ANN caught 2/2 failures with 15 false holds and 3 correctly allowed outputs. The rule caught 1/2 failures with 2 false holds and 16 correctly allowed outputs. The OR combination matched the ANN on this test set. The test false-safe rates were 0/2, 1/2 and 0/2 respectively. Training and validation loss diverged and the validation minimum appeared at the first epoch. The model is experimental; no threshold adjustment using test results. See [project status](project-status.md) for the full counts. Actual artifact parity has not yet been verified.

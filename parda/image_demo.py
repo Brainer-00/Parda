@@ -10,6 +10,7 @@ from .faces import FaceDetector
 from .pipeline import process_image
 from .policy import SUPPORTED, load_policy
 from .text import TextDetector
+from .self_assessment import RiskModel, assess_document
 
 
 def main() -> int:
@@ -21,6 +22,8 @@ def main() -> int:
     parser.add_argument("--retain", choices=sorted(SUPPORTED), action="append", default=[])
     parser.add_argument("--confirm-retain", action="store_true",
                         help="Confirm authorization to leave the selected categories visible")
+    parser.add_argument("--risk-model", type=Path,
+                        help="Experimental governance for fictional text-only public documents")
     args = parser.parse_args()
     try:
         if args.input.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
@@ -31,6 +34,7 @@ def main() -> int:
         image = cv2.imdecode(np.fromfile(args.input, dtype=np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("Invalid input image")
+        risk_model = RiskModel.load(args.risk_model) if args.risk_model is not None else None
         result = process_image(image, FaceDetector(args.model), TextDetector(), policy)
         print("Policy:", policy.profile)
         print("Retained categories:", ", ".join(sorted(policy.retain)) or "none")
@@ -40,6 +44,18 @@ def main() -> int:
         print(f"OCR latency: {result.ocr_ms:.1f} ms")
         print(f"Value-only regions: {result.labels_preserved}")
         print(f"Full-line label fallbacks (uncertain boundary): {result.label_fallbacks}")
+        if risk_model is not None:
+            decision = assess_document(image, result, policy, risk_model)
+            print("Self-assessment: experimental ANN + rule; fictional text-only public domain")
+            if decision.score is not None:
+                print(f"ANN risk score: {decision.score:.6f} (threshold {decision.threshold:.6f})")
+                print(f"Rule flag: {decision.rule_flag}")
+            print(f"Governance: {decision.action} ({decision.reason})")
+            if decision.action == "withhold":
+                print("Export withheld; no output written.")
+                return 2
+        else:
+            print("Learned self-assessment: not enabled (legacy feasibility CLI).")
         if not result.masked:
             print("No selected detections; export withheld in this feasibility CLI.")
             return 2

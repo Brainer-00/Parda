@@ -52,3 +52,6 @@ dist/
 !sample_media/
 !sample_media/**
 # Review every exception before staging; ignore rules are not a privacy guarantee.
+
+# Local verification environment
+.testenv/

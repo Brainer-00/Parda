@@ -1,5 +1,5 @@
 import pytest
-from web.activity import activity_text, stream_job
+from support.web.activity import activity_text, stream_job
 
 
 def test_activity_escapes_text_and_reports_actual_fraction():
@@ -33,7 +33,7 @@ def test_stream_propagates_failure():
 def test_cancellation_stops_stream_and_worker():
     from threading import Event
     from parda.cancellation import ProcessingCancelled
-    from web.activity import JobSlot
+    from support.web.activity import JobSlot
     slot = JobSlot()
     token = slot.begin()
     exited = Event()

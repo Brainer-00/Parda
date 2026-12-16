@@ -6,9 +6,11 @@ import numpy as np
 import pytest
 import rapidocr
 
-from parda.redaction import opaque_mask
+from parda.live_document import LiveDocument
+from parda.pipeline import process_image
+from parda.policy import Policy
 from parda.text import TextDetector
-from scripts.make_split_card import sample
+from support.fixtures.make_split_card import sample
 
 
 @pytest.fixture(scope="module")
@@ -23,10 +25,18 @@ def test_split_card_native_ocr(detector,size):
     image,labels,annotations = sample()
     image = cv2.resize(image,size)
     labels = cv2.resize(labels,size)>=32
-    regions = detector.detect(image)
-    output = opaque_mask(image,regions,margin=.08)
+    class NoFaces:
+        def detect(self, image):
+            return []
+    if size == (1000,600):
+        result = process_image(image,NoFaces(),detector,Policy("public",frozenset()))
+        output = result.image
+        assert {"name","student_id","address","phone"} <= set(result.masked)
+    else:
+        result = LiveDocument(NoFaces(),detector).process(image)
+        output = result.image
+        assert all(f"{key}=" in result.status for key in ("name","student_id","address","phone"))
     assert detector.last_diagnostics.unresolved==0
-    assert {"name","student_id","address","phone"} <= {r.category for r in regions}
     for _,raw in annotations:
         glyphs = cv2.resize(raw,size)>=32
         assert np.all(output[glyphs]==0), "Required fictional value not fully masked"

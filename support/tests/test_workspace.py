@@ -3,8 +3,8 @@ import pytest
 from types import SimpleNamespace
 
 from parda.redaction import Region
-from web.services import CATEGORIES, policy_from_switches, image_job, save_image
-from web.metrics import stats, report_html
+from support.web.services import CATEGORIES, policy_from_switches, image_job, save_image
+from support.web.metrics import stats, report_html
 
 
 class Stub:
@@ -67,8 +67,8 @@ def test_metrics_escape():
 
 
 def test_gradio_workspace_builds():
-    from web.app import build
-    from web.theme import make_theme
+    from support.web.app import build
+    from support.web.theme import make_theme
     camera=SimpleNamespace(stop=lambda:None)
     theme=make_theme()
     assert theme is not None

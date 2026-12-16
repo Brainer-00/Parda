@@ -5,8 +5,8 @@ import sys
 from time import perf_counter
 
 import cv2
-import numpy as np
 
+from .media import read_image, save_png
 from .faces import FaceDetector
 from .redaction import opaque_mask
 
@@ -22,9 +22,7 @@ def main() -> int:
             raise ValueError("Use a new PNG output path")
         if args.input.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
             raise ValueError("Use a JPG or PNG input")
-        image = cv2.imdecode(np.fromfile(args.input, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
-            raise ValueError("Input image could not be decoded")
+        image = read_image(args.input)
         detector = FaceDetector(args.model)
         start = perf_counter()
         regions = detector.detect(image)
@@ -33,12 +31,7 @@ def main() -> int:
             print("No faces detected. Export withheld; missed detections are possible.")
             return 2
         output = opaque_mask(image, regions)
-        ok, encoded = cv2.imencode(".png", output)
-        if not ok:
-            raise ValueError("PNG encoding failed")
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("xb") as stream:
-            stream.write(encoded.tobytes())
+        save_png(output, args.output)
         print(f"Faces detected: {len(regions)}")
         print(f"Detection latency: {detection_ms:.1f} ms")
         print("Face-masked image saved. Inspect locally for missed faces; text is not protected.")

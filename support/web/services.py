@@ -8,9 +8,10 @@ import cv2
 import numpy as np
 
 from parda.faces import FaceDetector
+from parda.media import save_png as save_image
 from parda.text import TextDetector
 from parda.pipeline import process_image
-from parda.policy import SUPPORTED, Policy
+from parda.policy import SUPPORTED, load_policy
 from parda.self_assessment import RiskModel, assess_document
 from parda.plates import PlateDetector
 from parda.rtdetr import RTDETRPlateDetector
@@ -30,7 +31,7 @@ def policy_from_switches(switches):
         raise ValueError("Invalid redaction selection")
     retain = frozenset(key for (key, _), enabled in zip(CATEGORIES, switches) if not enabled)
     assert frozenset(key for key, _ in CATEGORIES) == SUPPORTED
-    return Policy("custom" if retain else "public", retain)
+    return load_policy("custom" if retain else "public", list(retain), confirmed=bool(retain))
 
 
 def output_path(suffix):
@@ -85,19 +86,6 @@ def surveillance_image_job(rgb, detector, *, faces=None, plates=None, stage=None
 
 def plate_detector(detector):
     return RTDETRPlateDetector() if detector == "RT-DETR" else PlateDetector()
-
-
-def save_image(image, path):
-    ok, encoded = cv2.imencode(".png", image)
-    if not ok:
-        raise ValueError("PNG encoding failed")
-    stream = path.open("xb")
-    try:
-        with stream:
-            stream.write(encoded.tobytes())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
 
 
 def video_job(source, destination, detector, stabilize, review, progress=None, stage=None, *, check_cancel=None):

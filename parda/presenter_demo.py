@@ -3,20 +3,10 @@ import argparse
 from pathlib import Path
 import sys
 
-import cv2
-import numpy as np
 
+from .media import read_image, save_png
 from .faces import FaceDetector
 from .presenter import MODEL, FaceComparison, PresenterSession
-
-
-def read_image(path):
-    if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
-        raise ValueError("Use JPG or PNG")
-    image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise ValueError("Invalid image")
-    return image
 
 
 def main():
@@ -38,12 +28,7 @@ def main():
         print("Mode: presenter; experimental session comparison; no document ANN")
         print(f"Faces: {result.detected}; retained candidates: {result.retained}; masked: {result.masked}")
         print("Governance:", result.action)
-        ok, encoded = cv2.imencode(".png", result.image)
-        if not ok:
-            raise ValueError("Encoding failed")
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("xb") as stream:
-            stream.write(encoded.tobytes())
+        save_png(result.image, args.output)
         print("Review locally for false matches and missed faces. No embedding saved.")
         return 0
     except Exception as error:

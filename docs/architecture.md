@@ -1,6 +1,6 @@
 # Architecture and implementation notes
 
-Status: combined face and structured OCR redaction verified on the original fictional fixture. Expanded labelled identity fields were verified on a fictional fixture. Value-only geometry is implemented provisionally, pending native OCR verification.
+Status: modular local implementation; current regression evidence and historical experiments are recorded in project-status.md.
 
 ```mermaid
 flowchart TD
@@ -25,12 +25,12 @@ flowchart TD
 | Face detection | OpenCV YuNet ONNX | Face bounding boxes; no recognition |
 | Object detector | Open-LPR YOLOX-tiny ONNX | Pretrained plate boxes; no recognition; initial still-image verification passed |
 | OCR | RapidOCR with ONNX Runtime | Text, coordinates and recognition confidence |
-| PII rules | Python regex and label context | Normalize and classify structured identifiers and supported same-line English name, student ID and address fields |
+| PII rules | Python regex and label context | Normalize and classify structured identifiers and supported English label/value fields, including bounded spatial association |
 | Policy engine | Python and validated JSON | Resolve category actions, overrides, mask modes and strict precedence |
 | Interface | Gradio, local only | Policy controls, processed preview, export and summary |
 | Audit | In-memory session summary (planned) | Minimal non-content counts and reasons; no persistent database |
 
-Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line. The OCR adapter attempts a character-aligned, pixel-gap checked value boundary for supported single-line labels. The mask extends to the line end and does not expand left into the preserved label. A recognized label without a localized value stops processing.
+Keep detectors separate from policy and masking. Each finding should have a category, bounding polygon or box, confidence, detector source and frame index. Text values may be used transiently to classify regions but must not be persisted. Normalize coordinates to the original frame and add conservative margins; when token-to-box mapping is ambiguous, mask the entire line. The OCR adapter attempts a character-aligned, pixel-gap checked value boundary for supported single-line labels. The mask extends to the line end and does not expand left into the preserved label. Separate recognized labels use nearby aligned value boxes. A selected unresolved label withholds still image output; sampled camera review reports it and masks other detections.
 
 ## Policy resolution
 
@@ -46,13 +46,15 @@ Start with synchronous frame processing at reduced resolution and no raw-frame f
 
 Use a GPU-enabled training environment where available, permitted synthetic card images and a suitably licensed plate dataset. Split by source/template before augmentation to reduce leakage. Export weights to a CPU-friendly format after comparing native and ONNX inference. Benchmark the baseline on representative CPU hardware before adding OpenVINO or multiple models. Use fictional cards that are clearly labelled as samples, not scans of real IDs.
 
-## Initial and proposed source layout
+## Source layout
 
-`parda/` (face detector, OCR, PII, raster masking, combined pipeline, policy and CLI; future media, audit and UI modules), `training/` (notebooks and generator), `tests/` (unit/integration), `models/` (model manifests and permitted weights), `sample_media/` (synthetic assets), `docs/` (design and measured results). Face detection, OCR, structured PII rules, raster masking, a reusable combined image pipeline and partial policy resolution are implemented. Other components remain planned.
+`parda/` contains the reusable neural detectors, OCR/PII rules, association, mask, governance, media and ANN modules. `training/` contains the original collector/notebook, `models/` the model manifest and own ANN, `config/` the implemented policy. The local Gradio UI, tests and fictional generators are in `support/web/`, `support/tests/` and `support/fixtures/` respectively. CLI entrypoints remain in the core package so existing experiment commands still work.
 
 ## Recorded surveillance video
 
-The media adapter decodes a bounded CFR MP4 and calls the public face/plate pipeline independently for every frame. No OCR, learned document assessment or stale tracking masks. A zero-detection result maps to a black placeholder; exceptions cancel export. Video-only MP4 encoding and a second decode pass check frame count, dimensions and nominal FPS before publishing a separate file without overwrite. Audio is not copied; independent track and metadata checks remain pending. Timing for VFR sources is unsupported. This is separate from the seven-category document policy engine.
+The media adapter decodes a bounded CFR MP4 and calls the public face/plate pipeline independently for every frame. No OCR or learned document assessment. Optional short-gap motion propagation supplements fresh detections. A zero-detection result maps to a black placeholder; exceptions cancel export. Video-only MP4 encoding and a second decode pass check frame count, dimensions and nominal FPS before publishing a separate file without overwrite. Audio is not copied; independent track and metadata checks remain pending. Timing for VFR sources is unsupported. This is separate from the seven-category document policy engine.
 
 ## Workspace integration
 Images explicitly select the document pipeline or the existing surveillance still pipeline. The normal document policy and learned risk domain remain unchanged. Images publish the processed PNG independently of the private comparison component. The video workspace keeps the verified silent CFR export and creates a temporary browser-compatible H.264 derivative using a separate local FFmpeg process; the derivative is verified again, and failed preview conversion does not erase the export. The capture reader owns native device open/configuration/read/release on a single thread and retries Windows backends during startup only. The inference worker retains one protected result, with a first-frame start response and subsequent timer polling. Navigation and enrollment changes serialize worker lifecycle; failure clears protected preview state.
+
+Media jobs use request-scoped cancellation, signalled immediately by source replacement, settings, Cancel, Reset and navigation. Cancellation is checked before/after frame inference, throughout verification, before publication and during preview encoding. No raw fallback or partial export. Gradio cancellation also removes pending work; UI updates from invalidated jobs are suppressed. Existing completed exports are retained.

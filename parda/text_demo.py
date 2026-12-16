@@ -5,9 +5,8 @@ from pathlib import Path
 from time import perf_counter
 import sys
 
-import cv2
-import numpy as np
 
+from .media import read_image, save_png
 from .redaction import opaque_mask
 from .text import TextDetector
 
@@ -20,9 +19,7 @@ def main() -> int:
     try:
         if args.output.suffix.lower() != ".png" or args.output.exists():
             raise ValueError("Use a new PNG output")
-        image = cv2.imdecode(np.fromfile(args.input, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
-            raise ValueError("Invalid input image")
+        image = read_image(args.input)
         detector = TextDetector()
         start = perf_counter()
         regions = detector.detect(image)
@@ -31,12 +28,7 @@ def main() -> int:
             print("No supported identifiers detected. Export withheld.")
             return 2
         redacted = opaque_mask(image, regions, margin=0.08)
-        ok, encoded = cv2.imencode(".png", redacted)
-        if not ok:
-            raise ValueError("Encoding failed")
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("xb") as stream:
-            stream.write(encoded.tobytes())
+        save_png(redacted, args.output)
         for category, count in sorted(Counter(r.category for r in regions).items()):
             print(f"{category}: {count}")
         print(f"OCR latency: {latency:.1f} ms (excludes model initialization)")

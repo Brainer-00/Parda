@@ -14,9 +14,9 @@ import pytest
 from parda.camera import CameraSession
 from parda.live_document import DocumentPreview
 from parda.redaction import Region
-from web import app, services
+from support.web import app, services
 from gradio.state_holder import SessionState
-from web.preview import LatestCapture, PreviewPump
+from support.web.preview import LatestCapture, PreviewPump
 
 
 def event(demo, name, output_id=None):
@@ -281,3 +281,33 @@ def test_video_upload_replacement_cancels_inflight_and_allows_new_job(workspace,
     events = call(workspace,run,[file_payload(replacement),"RT-DETR",False,False])
     assert destination.is_file() and events[-1][-1]["interactive"]
     assert len(calls)==4
+
+
+def test_preview_cancellation_kills_encoder_preserves_verified_source(tmp_path,monkeypatch):
+    import subprocess
+    from parda.cancellation import Cancellation, ProcessingCancelled
+    from parda.video import VideoSummary
+    source, preview = tmp_path/"verified.mp4",tmp_path/"preview.mp4"
+    synthetic_clip(source)
+    before=source.read_bytes()
+    token=Cancellation()
+    stopped=[]
+    class Encoder:
+        returncode=None
+        def __enter__(self):
+            preview.write_bytes(b"partial preview")
+            return self
+        def __exit__(self,*args):
+            assert self.returncode is not None
+        def poll(self): return self.returncode
+        def wait(self,timeout):
+            token.cancel()
+            raise subprocess.TimeoutExpired("ffmpeg",timeout)
+        def kill(self):
+            self.returncode=-9
+            stopped.append(True)
+    monkeypatch.setattr(services.subprocess,"Popen",lambda *a,**k: Encoder())
+    with pytest.raises(ProcessingCancelled):
+        services.prepare_video_preview(source,preview,VideoSummary(3,0,0,1,10,64,48,1),
+                                       check_cancel=token.check)
+    assert stopped and not preview.exists() and source.read_bytes()==before

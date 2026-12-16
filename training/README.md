@@ -30,3 +30,7 @@ python -m parda.image_demo local/identity-test.png outputs/identity-risk-v1.png 
 ```
 
 The loader checks the exact feature schema, shape, finite values, normalization and validation reference scores. The opt-in gate combines ANN and rule flags using OR; a near-threshold score is also held to avoid rounding differences. This first model has high abstention and is only evaluated on fictional text-only public-policy samples. The absence of a detected face is not proof of a portrait-free document. Do not use this experiment as a guarantee on personal cards or other media.
+
+## Layout expansion and historical reproducibility
+
+The bundled ANN weights and report have not changed. The collector now withholds samples whose OCR diagnostics indicate expanded/split layout association or additional phone formats, keeping those outcomes outside the original experimental domain. The original 96-outcome report describes the earlier collection, not a rerun of the current collector. Reproduce historical collection from its recorded commit if exact comparability is required. Retraining and new held-out evaluation are needed before expanding the learned gate.

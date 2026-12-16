@@ -2,7 +2,7 @@ from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
 import numpy as np
-from web.preview import LatestCapture, PreviewPump
+from support.web.preview import LatestCapture, PreviewPump
 
 
 class Device:
@@ -123,7 +123,7 @@ def test_capture_native_calls_stay_on_owner_thread():
 
 
 def test_capture_tries_second_backend_after_first_frame_failure(monkeypatch):
-    from web import preview
+    from support.web import preview
     devices = []
 
     class BadDevice(Device):

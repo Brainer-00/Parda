@@ -3,9 +3,8 @@ import argparse
 from pathlib import Path
 import sys
 
-import cv2
-import numpy as np
 
+from .media import read_image, save_png
 from .faces import FaceDetector
 from .pipeline import process_image
 from .policy import SUPPORTED, load_policy
@@ -31,9 +30,7 @@ def main() -> int:
         if args.output.suffix.lower() != ".png" or args.output.exists():
             raise ValueError("Use a new PNG output")
         policy = load_policy(args.profile, args.retain, args.confirm_retain)
-        image = cv2.imdecode(np.fromfile(args.input, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
-            raise ValueError("Invalid input image")
+        image = read_image(args.input)
         risk_model = RiskModel.load(args.risk_model) if args.risk_model is not None else None
         result = process_image(image, FaceDetector(args.model), TextDetector(required_categories=SUPPORTED-policy.retain), policy)
         print("Policy:", policy.profile)
@@ -59,12 +56,7 @@ def main() -> int:
         if not result.masked:
             print("No selected detections; export withheld in this feasibility CLI.")
             return 2
-        ok, encoded = cv2.imencode(".png", result.image)
-        if not ok:
-            raise ValueError("Encoding failed")
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("xb") as stream:
-            stream.write(encoded.tobytes())
+        save_png(result.image, args.output)
         print("Image saved. Review locally; missed and unsupported information may remain visible.")
         return 0
     except Exception as error:

@@ -1,6 +1,6 @@
 # Requirements
 
-Status: proposed. IDs identify requirements for implementation and testing.
+IDs identify original requirements; the final status and evidence are in project-status.md.
 
 | ID | Requirement | Priority / acceptance |
 | --- | --- | --- |
@@ -9,15 +9,16 @@ Status: proposed. IDs identify requirements for implementation and testing.
 | F03 | Acquire frames from the built-in camera and display processed output. | Must; stop releases camera; errors do not display raw frames. |
 | F04 | Detect faces and evaluate a pretrained vehicle plate detector. | Initial native face and Pakistani plate fixtures passed separately; moving/held-out evaluation pending. Dedicated whole-card detection is deferred. |
 | F05 | Detect OCR text regions and classify Pakistani phone/CNIC patterns, email and configured student ID formats. | Must; test split tokens, punctuation, invalid numbers and look-alikes. |
-| F06 | Recognize supported labelled English name and address fields. | Should; document layouts and failures. |
+| F06 | Recognize supported labelled English name, guardian, registration, address and emergency contact fields, including nearby split OCR boxes. | Should; document layouts and failures. |
 | F07 | Choose conceal or retain for each category, independently; start with a protective preset. | Must; changes apply to subsequent output, not previous exports. |
 | F08 | Mask enabled detections automatically using opaque fill by default; optional blur/pixelation for less sensitive use. | Must; no manual region selection needed for ordinary operation. |
 | F09 | Preview processed media and correct individual missed or excessive masks before file export. | Should; raw source restricted to local review and not shared by default. |
 | F10 | Record non-content summaries of policy version, overrides, categories/counts and errors. | Must; no OCR values, raw frames or source paths. |
 | F11 | Stop output or show a placeholder on a known pipeline failure; no raw-frame fallback. | Must; inject detector errors and verify behavior. |
 | F12 | Offer optional external protected feed/virtual camera. | Deferred. |
-| F13 | Preserve supported field labels and conceal sensitive values. | Provisional implementation; native OCR and pixel coverage verification pending. Withhold or mask the whole line if uncertain. |
+| F13 | Preserve supported field labels and conceal sensitive values. | Fictional split-layout native OCR and pixel coverage verified at two resolutions; other layouts and real-world conditions pending. Withhold or mask the whole line if uncertain. |
 | F14 | Offer consent-based local session face allowlisting. | Experimental still-image session implemented; native comparison, false acceptance/rejection and live camera verification pending. |
+| F16 | Cancel image/video processing on reset, changed source/settings, or navigation. | Must; cancel between native inference calls, discard partial files, prevent stale result publication and allow a new job. |
 | F15 | Train a small ANN for self-assessment and apply risk-based governance. | Must; use actual annotated redaction outcomes and held-out evaluation. |
 
 ## Quality and operational requirements

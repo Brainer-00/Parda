@@ -18,6 +18,7 @@ from parda.faces import FaceDetector
 from parda.presenter import FaceComparison, PresenterSession
 from parda.live_document import LiveDocument
 from parda.text import TextDetector
+from parda.value_geometry import UnresolvedFieldError
 from .services import (CATEGORIES, FACE_MODEL, policy_from_switches, image_job,
                        surveillance_image_job, save_image, output_path, video_job, prepare_video_preview)
 from .metrics import stats, report_html
@@ -64,6 +65,8 @@ def activity_panel():
 
 
 def job_error(error, media):
+    if isinstance(error, UnresolvedFieldError):
+        return "Withheld · a selected field label was found but its value could not be localized. Try a clear, straight image."
     if isinstance(error, FileNotFoundError):
         return "Stopped · required file or model is missing. Check setup."
     if isinstance(error, ValueError):

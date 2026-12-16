@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/parda-brand.svg" alt="Parda — Privacy before publication" width="820"></p>
+
 # Parda
 
 Local visual redaction for photographs, recorded video and live camera feeds.
@@ -186,15 +188,11 @@ Both detectors still run on every frame. Short-gap motion matching may preserve 
 
 Tracking now excludes oversized regions from propagation (area above 1% of frame, subject to a 1024-square-pixel minimum allowance, or either dimension above 25% of the frame). Fresh detections still receive masks. This limits prolonged false masks in wide scenes but may reduce continuity for close objects. It does not correct fresh false positives or guarantee redaction.
 
-## First local browser tab: live presenter
+## Browser workspace
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m pip check
 python -m web.app
 ```
 
-Open http://127.0.0.1:7860 if the browser does not open. Use one local browser tab. Start the camera; all detected faces are initially concealed. While alone and facing the camera, click Enroll my face to authorize retaining your own face. Clear enrollment or Stop camera to revoke. No raw preview, recording or audio; only processed preview frames are sent to the browser. Close the tab or stop the server when done. The app is not a virtual camera or a privacy guarantee. Initial camera tab only; document/video tabs pending. Native browser and camera verification pending.
-
-### Live document preview
-Select document and press Start camera. The scene stays visible on successful scans, even when no sensitive text is found. Detected faces and supported fields are masked on each independently processed frame; unresolved labels are reported while other findings are still masked. No separate framing snapshot or consent checkbox. Requests 1280x720; preview timer targets 0.25 seconds, but OCR determines actual update rate. No unprocessed fallback on errors, no recording, no live ANN claim. Local review only: missed text may be visible. Still-image/export governance is unchanged. Switching mode stops capture and clears enrollment.
+Open http://127.0.0.1:7860. Five workspaces: Images, Video, Live camera, Presenter, Model. Images use the existing strict document export rules, category switches, private before/after slider and redacted-only PNG download; experimental ANN opt-in is restricted to fictional text-only public documents. Video uses the bounded MP4 exporter with RT-DETR (default) or YOLOX and optional stabilization and continuous review. Camera supports sampled document preview and separate explicit self-enrollment presenter mode. Changing pages stops capture and clears enrollment. Document switches take effect on Start camera. Model shows the actual retained synthetic training report. Exports live under outputs/workspace; Gradio may cache local uploads and previews. Do not share originals or unverified results. Browser playback may require local codec support. No new package or model; no remote theme fetch. Native browser verification pending.

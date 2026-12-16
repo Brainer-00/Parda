@@ -67,7 +67,8 @@ def verify_export(path, fps, count, width, height):
 
 def export_video(source: Path, output: Path,
                  process: Callable[[np.ndarray], SurveillanceResult], *,
-                 review_copy: bool = False) -> VideoSummary:
+                 review_copy: bool = False,
+                 progress: Callable[[int, int], None] | None = None) -> VideoSummary:
     """Process every decoded frame, preserving nominal CFR duration.
 
     By default, successful empty detections become black frames. Explicit
@@ -93,7 +94,7 @@ def export_video(source: Path, output: Path,
             try:
                 if not writer.isOpened():
                     raise ValueError("MP4 encoder unavailable")
-                for _ in range(count):
+                for index in range(count):
                     ok, frame = cap.read()
                     if not ok or frame.shape != (height, width, 3) or frame.dtype != np.uint8:
                         raise ValueError("Source video ended early or changed format")
@@ -130,6 +131,8 @@ def export_video(source: Path, output: Path,
                         cv2.putText(safe_frame, label, (3, th+3), font, scale,
                                     (255, 255, 255), 1, cv2.LINE_AA)
                     writer.write(safe_frame)
+                    if progress is not None:
+                        progress(index + 1, count)
                 if cap.read()[0]:
                     raise ValueError("Source frame count differs from metadata")
             finally:

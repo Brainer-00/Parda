@@ -156,3 +156,11 @@ def test_review_copy_rejects_unexpected_withhold(clip, result):
     with pytest.raises(ValueError):
         export_video(source, output, lambda frame: result, review_copy=True)
     assert not output.exists()
+
+
+def test_progress_reports_each_processed_frame(clip):
+    source, output = clip
+    updates = []
+    export_video(source,output,lambda frame: process_surveillance(frame,Stub([]),Stub([])),
+                 review_copy=True,progress=lambda done,total:updates.append((done,total)))
+    assert updates == [(1,3),(2,3),(3,3)]

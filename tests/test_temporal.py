@@ -87,3 +87,19 @@ def test_integration_masks_missing_frame_and_keeps_fresh_counts():
     assert result.plate_candidates == 0 and result.action == "proceed_with_review"
     assert not result.image[44:64, 47:77].any()
     assert image[44:64, 47:77].any()
+
+
+def test_oversized_fresh_region_is_masked_but_not_propagated():
+    t = TemporalMasks()
+    image = frame()
+    large = Region("license_plate", 20, 20, 160, 100, .12)
+    assert t.update(image, [large]) == [large]
+    assert not t.tracks
+    assert not t.update(image, [])
+
+
+@pytest.mark.parametrize("category", ["face", "license_plate"])
+def test_oversized_motion_patch_rejected(category):
+    gray = cv2.cvtColor(frame(), cv2.COLOR_BGR2GRAY)
+    large = Region(category, 20, 20, 160, 100, .12)
+    assert move_region(gray, gray, large) is None

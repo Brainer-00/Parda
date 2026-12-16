@@ -22,9 +22,18 @@ def overlap(a, b):
     return w*h / (a.width*a.height+b.width*b.height-w*h)
 
 
+def trackable(region, shape):
+    """Limit propagation of oversized candidates in wide-scene recordings."""
+    h, w = shape
+    return (region.width * region.height <= max(1024, .01 * h * w)
+            and region.width <= .25 * w and region.height <= .25 * h)
+
+
 def move_region(previous, current, region):
     """Estimate translation by matching a textured local patch, not stale boxes."""
     h, w = previous.shape
+    if not trackable(region, previous.shape):
+        return None
     x0 = max(0, math.floor(region.x))
     y0 = max(0, math.floor(region.y))
     x1 = min(w, math.ceil(region.x+region.width))
@@ -95,7 +104,7 @@ class TemporalMasks:
                         continue
                     carried.append(Track(moved, track.age+1))
         self.previous = gray
-        self.tracks = [Track(r) for r in regions] + carried
+        self.tracks = [Track(r) for r in regions if trackable(r, gray.shape)] + carried
         self.propagated_regions += len(carried)
         self.propagated_frames += bool(carried)
         return regions + [t.region for t in carried]

@@ -61,3 +61,6 @@ The initial 923-frame surveillance run produced 377 black placeholders, and play
 
 ## D015 — Bounded experimental temporal masking
 Use optional short-gap local template matching for recorded surveillance, not identities or presenter authorization. Preserve current detections and supplement only short successful motion estimates. Reject ambiguous/low-quality matches and reset on large scene changes. Eight-frame maximum gap is a heuristic. No stale-coordinate fallback, no replacement of full per-frame detection. Native video quality remains pending.
+
+
+The v4 review showed propagation of oversized false detections. Limit propagation eligibility to 1% frame area (minimum 1024 square pixels), and each dimension to 25% of the frame. This bounds tracking only; never reject fresh detections based on this rule. Close legitimate objects may lose propagation; output remains provisional.

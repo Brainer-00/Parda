@@ -182,3 +182,6 @@ python -m parda.video_demo local/pakistan-cctv.mp4 outputs/pakistan-stable-v4.mp
 ```
 
 Both detectors still run on every frame. Short-gap motion matching may preserve masks for up to eight consecutive missed frames. Ambiguous or low-quality matches are discarded; fresh boxes are always retained. This does not guarantee continuous coverage, and can propagate false positives or drift. No persistent tracking data. Inspect the full output locally. The default pipeline is unchanged; the option requires no new package or model.
+
+
+Tracking now excludes oversized regions from propagation (area above 1% of frame, subject to a 1024-square-pixel minimum allowance, or either dimension above 25% of the frame). Fresh detections still receive masks. This limits prolonged false masks in wide scenes but may reduce continuity for close objects. It does not correct fresh false positives or guarantee redaction.

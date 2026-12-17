@@ -41,3 +41,18 @@ def test_split_card_native_ocr(detector,size):
         glyphs = cv2.resize(raw,size)>=32
         assert np.all(output[glyphs]==0), "Required fictional value not fully masked"
     assert np.array_equal(output[labels],image[labels]), "Separate labels must remain visible"
+
+
+def test_fast_live_native_detection_conceals_all_located_text():
+    image,labels,annotations = sample()
+    size = (640,384)
+    image = cv2.resize(image,size)
+    class NoFaces:
+        def detect(self, image):
+            return []
+    live = LiveDocument(NoFaces(),TextDetector())
+    live.fast_text = True
+    result = live.process(image)
+    assert "fast all-text" in result.status
+    for mask in [labels,*(raw for _,raw in annotations)]:
+        assert np.all(result.image[cv2.resize(mask,size)>=32]==0)

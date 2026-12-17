@@ -18,7 +18,7 @@ IDs identify original requirements; the final status and evidence are in project
 | F12 | Offer optional external protected feed/virtual camera. | Deferred. |
 | F13 | Preserve supported field labels and conceal sensitive values. | Fictional split-layout native OCR and pixel coverage verified at two resolutions; other layouts and real-world conditions pending. Withhold or mask the whole line if uncertain. |
 | F14 | Offer consent-based local session face allowlisting. | Experimental still-image session implemented; native comparison, false acceptance/rejection and live camera verification pending. |
-| F16 | Cancel image/video processing on reset, changed source/settings, or navigation. | Must; cancel between native inference calls, discard partial files, prevent stale result publication and allow a new job. |
+| F16 | Cancel processing on reset or changed source/settings; preserve work on navigation; confirm before replacing an active task. | Must; cancel between native inference calls, discard partial files, prevent stale result publication and allow a new job. |
 | F15 | Train a small ANN for self-assessment and apply risk-based governance. | Must; use actual annotated redaction outcomes and held-out evaluation. |
 
 ## Quality and operational requirements
@@ -34,4 +34,4 @@ IDs identify original requirements; the final status and evidence are in project
 
 A requirement is complete only after a reproducible test or demonstration has been recorded. Tests must include detection misses, false positives, policy override behavior, and processing failure. A functioning preview alone is not evidence of safe external livestreaming.
 
-Workspace integration acceptance: still Images provides a separate faces/plates mode and explicit zero-selection/withhold feedback (F01/F04/F09). Video derives a browser-compatible H.264 preview from the verified download and retains that download on preview failure (F02/F11). Both camera modes must return a protected first frame, keep native capture actions on one reader thread, report unavailable devices without displaying raw frames, and stop/clear after navigation (F03/F11/F14). Mock-device and real Gradio event serialization tests are not a substitute for Windows camera or browser-render validation.
+Workspace integration acceptance: still Images provides a separate faces/plates mode and explicit zero-selection/withhold feedback (F01/F04/F09). Video derives a browser-compatible H.264 preview from the verified download and retains that download on preview failure (F02/F11). Both camera modes must return a protected first frame, keep native capture actions on one reader thread, report unavailable devices without displaying raw frames, and continue across navigation until explicitly stopped or replaced (F03/F11/F14). Mock-device and real Gradio event serialization tests are not a substitute for Windows camera or browser-render validation.

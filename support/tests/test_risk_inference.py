@@ -111,3 +111,13 @@ def test_extended_layout_not_scored_by_historical_ann():
     decision = assess_document(image,result,Policy("public",frozenset()),None)
     assert decision.action == "withhold" and decision.reason == "outside_evaluated_layout"
     assert decision.score is None
+
+
+def test_unresolved_labels_not_scored():
+    image = np.full((20,20,3),200,np.uint8)
+    result = ProcessedImage(image,{},{"name":1},0.,0.,
+                            ocr_diagnostics=OCRDiagnostics(unresolved=1))
+    decision = assess_document(image,result,Policy("public",frozenset()),None)
+    assert decision.action == "withhold"
+    assert decision.reason == "unresolved_selected_field"
+    assert decision.score is None

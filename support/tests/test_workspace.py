@@ -75,3 +75,17 @@ def test_gradio_workspace_builds():
     demo=build(camera)
     assert demo is not None
     demo.close()
+
+
+def test_model_chart_requires_matching_report(tmp_path, monkeypatch):
+    import json
+    import shutil
+    from pathlib import Path
+    dest = tmp_path / "models"
+    dest.mkdir()
+    shutil.copy("models/document_risk.json", dest)
+    report = json.loads(Path("models/document_risk_report.json").read_text())
+    report["threshold"] = .99
+    (dest / "document_risk_report.json").write_text(json.dumps(report))
+    monkeypatch.chdir(tmp_path)
+    assert "Training report unavailable" in report_html()

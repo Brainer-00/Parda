@@ -65,7 +65,7 @@ def test_image_events_deliver_file_and_preview(workspace, tmp_path, mode):
     source = tmp_path / "source.png"
     assert cv2.imwrite(str(source), np.full((48,64,3),200,np.uint8))
     events = call(workspace, event(workspace,"process","image-result"),
-                  [file_payload(source),mode,"RT-DETR",False,*([True]*7)])
+                  ["",file_payload(source),mode,"RT-DETR",False,*([True]*7)])
     publish = next(data for data in events if isinstance(data[0], dict) and "path" in data[0])
     assert Path(publish[0]["path"]).is_file()
     assert Path(publish[2]["path"]).is_file()
@@ -80,7 +80,7 @@ def test_withheld_image_events_show_reason_without_export(workspace, tmp_path, m
     source = tmp_path / "source.png"
     assert cv2.imwrite(str(source), np.full((48,64,3),200,np.uint8))
     events = call(workspace, event(workspace,"process","image-result"),
-                  [file_payload(source),app.DOCUMENT,"RT-DETR",False,*([True]*7)])
+                  ["",file_payload(source),app.DOCUMENT,"RT-DETR",False,*([True]*7)])
     assert events[-1][0] is None and events[-1][2] is None
     assert "Withheld" in events[-1][4] and "number plates" in events[-1][4]
     assert not (tmp_path/"redacted.png").exists()
@@ -105,7 +105,7 @@ def test_video_events_preserve_export(workspace,tmp_path,monkeypatch,fail_previe
             raise RuntimeError("preview failure")
         monkeypatch.setattr(app,"prepare_video_preview",fail)
     events = call(workspace,event(workspace,"process","video-result"),
-                  [file_payload(source),"RT-DETR",False,False])
+                  ["",file_payload(source),"RT-DETR",False,False])
     published = next(data for data in events if isinstance(data[1],dict) and "path" in data[1])
     assert Path(published[1]["path"]).is_file()
     assert "Download ready" in published[3]
@@ -161,21 +161,29 @@ def test_camera_start_publishes_first_protected_frame_and_stops(mode):
     demo=app.build(camera,pump)
     target=mode+"-preview"
     try:
-        events=call(demo,event(demo,"begin",target),["0",*([True]*7 if mode=="document" else [])])
+        events=call(demo,event(demo,"begin",target),["","0",*([False,*([True]*7)] if mode=="document" else [])])
         assert "Opening camera" in events[0][1]
-        assert "data:image/jpeg;base64," in events[-1][0]
+        assert "/parda/preview/" in events[-1][0]
         assert events[-1][2]["active"] is True
         assert camera.active
-        sleep(.06)
+        async def frame():
+            stream = pump.frames(pump.session)
+            chunk = await asyncio.wait_for(anext(stream),2)
+            await stream.aclose()
+            return chunk
+        jpeg = asyncio.run(frame()).split(b"\r\n\r\n",1)[1][:-2]
+        assert cv2.imdecode(np.frombuffer(jpeg,np.uint8),cv2.IMREAD_COLOR).max() == 0
         tick=call(demo,event(demo,"tick",target),[])[0]
-        assert "data:image/jpeg;base64," in tick[0] and "processed FPS" in tick[1]
+        assert tick[0].get("__type__") == "update" and "processed FPS" in tick[1]
         if mode=="presenter":
             call(demo,event(demo,"authorize"),[])
             assert camera.presenter.enrolled
             call(demo,event(demo,"revoke"),[])
             assert not camera.presenter.enrolled
         device=camera.capture.device
+        task = pump.ticket
         end=call(demo,event(demo,"end",target),[])[0]
+        assert task.done.wait(2)
         assert end[2]["active"] is False and not camera.active and device.closed
         assert "data:image" not in end[0]
     finally:
@@ -191,7 +199,7 @@ def test_failed_camera_start_and_stale_tick_keep_error_message():
     pump=PreviewPump(camera)
     demo=app.build(camera,pump)
     try:
-        events=call(demo,event(demo,"begin","document-preview"),["0",*([True]*7)])
+        events=call(demo,event(demo,"begin","document-preview"),["","0",False,*([True]*7)])
         assert "Camera unavailable" in events[-1][1]
         assert events[-1][2]["active"] is False
         assert not camera.active and "data:image" not in events[-1][0]
@@ -202,18 +210,23 @@ def test_failed_camera_start_and_stale_tick_keep_error_message():
         demo.close()
 
 
-def test_navigation_stops_capture_and_clears_authorization():
+def test_navigation_preserves_capture_and_authorization():
     camera=CameraSession(Presenter(),lambda i:LatestCapture(i,Device),document=Document())
     pump=PreviewPump(camera)
     demo=app.build(camera,pump)
     try:
-        call(demo,event(demo,"begin","presenter-preview"),["0"])
+        call(demo,event(demo,"begin","presenter-preview"),["","0"])
         call(demo,event(demo,"authorize"),[])
         assert camera.presenter.enrolled
         cap=camera.capture.device
         updates=call(demo,event(demo,"navigate"),["Model"])[0]
         assert updates[4]["visible"] is True
-        assert updates[7]["active"] is False and updates[10]["active"] is False
+        assert len(updates) == 5
+        assert not cap.closed and camera.active and camera.presenter.enrolled
+        assert demo.task_gate.snapshot()["section"] == "Presenter"
+        task = pump.ticket
+        demo.task_gate.cancel()
+        assert task.done.wait(2)
         assert cap.closed and not camera.active and not camera.presenter.enrolled
     finally:
         pump.stop()
@@ -244,12 +257,11 @@ def test_video_upload_replacement_cancels_inflight_and_allows_new_job(workspace,
     run = event(workspace,"process","video-result")
     clear = event(workspace,"clear_result","video-result")
     assert run.queue and not clear.queue
-    assert any(run._id in d.get("cancels", []) and not d["queue"]
-               for d in workspace.config["dependencies"])
+    assert not any(run._id in d.get("cancels", []) for d in workspace.config["dependencies"])
 
     async def exercise():
         state = SessionState(workspace)
-        inputs = [file_payload(source),"RT-DETR",False,False]
+        inputs = ["",file_payload(source),"RT-DETR",False,False]
         result = await workspace.process_api(run,inputs,state=state)
         # Advance to the redaction stage, then wait for the detector without
         # advancing the progress generator (which could block on this frame).
@@ -262,6 +274,16 @@ def test_video_upload_replacement_cancels_inflight_and_allows_new_job(workspace,
         assert entered.is_set() and not timed_out.is_set()
         assert result["is_generating"]
         try:
+            nav = await workspace.process_api(event(workspace,"navigate"),["Images"],state=state)
+            assert nav["data"][0]["visible"] is True
+            active = workspace.task_gate.snapshot()
+            assert active["section"] == "Video" and not active["cancelling"]
+            image = tmp_path/"other.png"
+            cv2.imwrite(str(image),np.full((48,64,3),210,np.uint8))
+            blocked = await workspace.process_api(event(workspace,"process","image-result"),
+                ["",file_payload(image),app.DOCUMENT,"RT-DETR",False,*([True]*7)],state=state)
+            assert "Video is active" in blocked["data"][4]
+            assert workspace.task_gate.snapshot()["id"] == active["id"]
             cleared = await workspace.process_api(clear,[],state=state)
             assert cleared["data"][0] is None and cleared["data"][1] is None
             assert cleared["data"][-1]["interactive"] is True
@@ -278,7 +300,7 @@ def test_video_upload_replacement_cancels_inflight_and_allows_new_job(workspace,
         asyncio.run(exercise())
     finally:
         release.set()
-    events = call(workspace,run,[file_payload(replacement),"RT-DETR",False,False])
+    events = call(workspace,run,["",file_payload(replacement),"RT-DETR",False,False])
     assert destination.is_file() and events[-1][-1]["interactive"]
     assert len(calls)==4
 
@@ -311,3 +333,79 @@ def test_preview_cancellation_kills_encoder_preserves_verified_source(tmp_path,m
         services.prepare_video_preview(source,preview,VideoSummary(3,0,0,1,10,64,48,1),
                                        check_cancel=token.check)
     assert stopped and not preview.exists() and source.read_bytes()==before
+
+
+def test_partial_image_is_visible_but_not_downloadable(workspace,tmp_path,monkeypatch):
+    from parda.text import OCRDiagnostics
+    text = Detector([Region("phone",10,10,20,10,.99)])
+    text.last_diagnostics = OCRDiagnostics(unresolved=1)
+    monkeypatch.setattr(services,"TextDetector",lambda **_:text)
+    source = tmp_path/"partial.png"
+    assert cv2.imwrite(str(source),np.full((100,300,3),200,np.uint8))
+    events = call(workspace,event(workspace,"process","image-result"),
+                  ["",file_payload(source),app.DOCUMENT,"RT-DETR",False,*([True]*7)])
+    partial = events[-1]
+    assert Path(partial[0]["path"]).is_file()
+    assert partial[2] is None and "download withheld" in partial[4]
+    assert not (tmp_path/"redacted.png").exists()
+    assert cv2.imread(partial[0]["path"])[12:18,14:24].max() == 0
+
+
+def test_active_camera_can_be_replaced_by_image(workspace,tmp_path):
+    # Actual event handlers, camera worker, and image output. No hardware.
+    camera = CameraSession(Presenter(),lambda i:LatestCapture(i,Device),document=Document())
+    pump = PreviewPump(camera)
+    demo = app.build(camera,pump)
+    try:
+        call(demo,event(demo,"begin","presenter-preview"),["","0"])
+        active = demo.task_gate.snapshot()
+        cap = camera.capture.device
+        source = tmp_path/"replacement.png"
+        assert cv2.imwrite(str(source),np.full((48,64,3),200,np.uint8))
+        inputs = [file_payload(source),app.DOCUMENT,"RT-DETR",False,*([True]*7)]
+        run = event(demo,"process","image-result")
+        denied = call(demo,run,["",*inputs])
+        assert "Presenter is active" in denied[0][4] and camera.active
+        accepted = call(demo,run,[active["id"],*inputs])
+        assert cap.closed and not camera.active
+        assert any(isinstance(data[0],dict) and "path" in data[0] for data in accepted)
+        assert demo.task_gate.snapshot() is None
+    finally:
+        pump.stop()
+        demo.close()
+
+
+def test_empty_input_cannot_cancel_other_section(workspace):
+    active = workspace.task_gate.claim("Presenter")
+    try:
+        image = call(workspace,event(workspace,"process","image-result"),
+                     [active.id,None,app.DOCUMENT,"RT-DETR",False,*([True]*7)])
+        assert "Select an image" in image[0][4]
+        video = call(workspace,event(workspace,"process","video-result"),
+                     [active.id,None,"RT-DETR",False,False])
+        assert "Select an MP4" in video[0][3]
+        assert workspace.task_gate.owns(active)
+    finally:
+        workspace.task_gate.finish(active)
+
+
+def test_video_finishes_while_model_section_is_open(workspace,tmp_path):
+    source = tmp_path/"source.mp4"
+    synthetic_clip(source)
+    run = event(workspace,"process","video-result")
+    async def exercise():
+        state = SessionState(workspace)
+        inputs = ["",file_payload(source),"RT-DETR",False,False]
+        result = await workspace.process_api(run,inputs,state=state)
+        active = workspace.task_gate.snapshot()
+        assert active["section"] == "Video"
+        nav = await workspace.process_api(event(workspace,"navigate"),["Model"],state=state)
+        assert nav["data"][-1]["visible"] is True
+        assert workspace.task_gate.snapshot()["id"] == active["id"] and not workspace.task_gate.snapshot()["cancelling"]
+        published = False
+        while result["is_generating"]:
+            result = await workspace.process_api(run,inputs,state=state,iterator=result["iterator"])
+            data = result["data"]
+            published |= isinstance(data[1],dict) and "path" in data[1]
+        assert published and workspace.task_gate.snapshot() is None
+    asyncio.run(exercise())

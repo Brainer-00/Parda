@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 16 December 2026
+Updated: 17 December 2026
 
 ## M1 — image feasibility
 
@@ -159,3 +159,10 @@ Cancellation is cooperative and checked through frame processing, verification, 
 Moved UI, tests and fictional generators to support/ with updated imports/launch instructions. Shared image IO and JSON document policy, removed unused proposed strict/plate entries from the executable document policy and redundant/unused UI icon selectors. Original model artifacts, training notebook, detector variants, historical results and CLI module commands are retained.
 
 Current verification: Linux Python 3.12 pinned environment, **217 passed**. Includes actual RapidOCR model inference on synthetic split-layout card images at 1000×600 and 640×384 with full annotated value-pixel coverage and unmodified label pixels; cancellation during frame processing/verification/publication, Gradio 6.33.0 concurrent clear and subsequent replacement operation with fake plate detector, actual MP4 and H.264 decoding, camera mocks and ANN parity. The local Chromium launcher is present but its target executable is missing, so rendered DOM and physical Windows camera, actual real-media field recall, Urdu OCR and native playback are not verified by this pass. Prior user screenshots are evidence of the earlier camera/preview fixes, not validation of the latest OCR/cancellation code. No personal screenshots or OCR strings retained in Git.
+
+
+## Final workspace reliability pass — 17 December 2026
+
+Navigation is independent of processing. One inference lease coordinates Images, Video, Live camera and Presenter; confirmed replacement waits for the prior worker to clean up. The active section/stage is visible in the sidebar. Missing inputs, declined confirmation and stale task IDs cannot cancel another job. Camera preview streams only the latest processed JPEG; a separate low-rate status update avoids serializing every image through Gradio. Detailed field-selective OCR remains the default; optional fast all-text detection masks labels as well as values. Unresolved selected fields block still-image export, but a watermarked partial review of already-masked detections is available when ANN assessment is off. The Model view validates report values against the bundled ANN and calculates its displayed counts from the real artifacts. No external weights or private media added.
+
+Verification: **228 passing tests** in the pinned Linux Python 3.12 environment, including real native OCR at two sample sizes, pixel coverage, real encoded media, Gradio serialized events, camera capture mocks, task decline/replacement chains and model-report rejection. One upstream AnyIO pytest deprecation warning. Prior isolated OCR-only test on a 640×384 fictional card (three warmed samples per mode) measured median ~745 ms for full OCR and ~322 ms for detection only. This is not end-to-end camera FPS, and hardware may differ. Default OCR threading was retained because forcing a small native thread pool performed worse in that benchmark. The README includes real fictional-image output and a chart derived from the bundled historical report, not screenshots of a rendered browser. The physical webcam, Windows driver throughput, full browser DOM and real-media recall still require native verification.

@@ -35,8 +35,14 @@ class CameraSession:
             self.mode = mode
             try:
                 self.capture = self.capture_factory(index)
-                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280 if mode == "document" else 640)
-                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if mode == "document" else 480)
+                detailed = mode == "document" and not getattr(self.document,"fast_text",False)
+                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280 if detailed else 640)
+                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if detailed else 480)
+                for prop, value in ((cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
+                    try:
+                        self.capture.set(prop, value)
+                    except cv2.error:
+                        pass  # Optional driver hints.
                 if not self.capture.isOpened():
                     raise CameraUnavailableError("Camera could not be opened")
             except Exception:
@@ -59,7 +65,7 @@ class CameraSession:
             self.stop()
             raise CameraFrameError("Camera frame unavailable")
         h, w = frame.shape[:2]
-        limit = 1280 if self.mode == "document" else 640
+        limit = 1280 if self.mode == "document" and not getattr(self.document,"fast_text",False) else 640
         if max(h, w) > limit:
             scale = limit / max(h, w)
             frame = cv2.resize(frame, (max(1, round(w*scale)), max(1, round(h*scale))))

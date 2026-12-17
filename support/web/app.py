@@ -1,5 +1,4 @@
 """Parda workspace: images, recorded video and native live camera."""
-import base64
 from contextlib import closing
 import os
 from pathlib import Path
@@ -23,7 +22,8 @@ from .services import (CATEGORIES, FACE_MODEL, policy_from_switches, image_job,
                        surveillance_image_job, save_image, output_path, video_job, prepare_video_preview)
 from .metrics import stats, report_html
 from .theme import make_theme
-from .activity import EMBLEM, JobSlot, activity_text, stream_job
+from .activity import EMBLEM, activity_text, stream_job
+from .tasks import TaskCoordinator, BusyTask
 from .preview import LatestCapture, PreviewPump
 from .icons import icon
 
@@ -35,12 +35,41 @@ EMPTY = '<div class="parda-empty"><svg viewBox="0 0 24 24" fill="none" stroke="c
 IDLE = stats([("Regions", "—"), ("Latency", "—"), ("Assessment", "—")])
 
 
-def preview_html(image):
-    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 78])
-    if not ok:
-        raise ValueError("Preview encoding failed")
-    encoded = base64.b64encode(data.tobytes()).decode("ascii")
-    return '<img class="parda-camera-frame" alt="Local review camera preview" src="data:image/jpeg;base64,' + encoded + '">'
+def preview_html(pump):
+    return (f'<img class="parda-camera-frame" alt="Local review camera preview" '
+            f'src="/parda/preview/{pump.session}">')
+
+
+def start_js(section):
+    # A fresh server snapshot identifies the exact task being confirmed.
+    # The backend checks the ID again to avoid cancelling a different task.
+    validate = "if (!args[0]) return ['', ...args];" if section in {"Images", "Video"} else ""
+    return """async (approval, ...args) => {
+      """+validate+"""
+      try {
+        const response = await fetch('/parda/task', {cache:'no-store'});
+        if (!response.ok) throw new Error('task status');
+        const task = await response.json();
+        if (!task) return ['', ...args];
+        const yes = window.confirm(task.section + ' is ' +
+          (task.cancelling ? 'stopping' : 'currently running') + ' · ' + task.stage +
+          '. Cancel it and start """+section+""" instead?');
+        return [yes ? task.id : 'declined', ...args];
+      } catch { return ['unavailable', ...args]; }
+    }"""
+
+
+def review_image(image):
+    """Watermarked partial preview; never supplied as a download."""
+    display = image.copy()
+    h,w = display.shape[:2]
+    scale = max(.35, min(1.25,w/680))
+    label = "LOCAL REVIEW - INCOMPLETE"
+    (tw,th), baseline = cv2.getTextSize(label,cv2.FONT_HERSHEY_SIMPLEX,scale,1)
+    cv2.rectangle(display,(0,max(0,h-th-baseline-12)),(w,h),(20,20,20),-1)
+    cv2.putText(display,label,(max(0,(w-tw)//2),max(th,h-baseline-5)),
+                cv2.FONT_HERSHEY_SIMPLEX,scale,(255,255,255),1,cv2.LINE_AA)
+    return cv2.cvtColor(display,cv2.COLOR_BGR2RGB)
 
 
 def switches():
@@ -74,8 +103,7 @@ def job_error(error, media):
     return f"Stopped · {type(error).__name__}. Check terminal and retry."
 
 
-def image_workspace(common):
-    slot = JobSlot()
+def image_workspace(gate, approval):
     title("Images")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3, min_width=320):
@@ -112,11 +140,21 @@ def image_workspace(common):
             reset = gr.Button("Reset", variant="secondary",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted PNG", interactive=False)
 
-    def process(rgb, kind, model, use_ann, *selected):
-        token = slot.begin()
+    def process(confirmed, rgb, kind, model, use_ann, *selected):
+        if rgb is None:
+            yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),"Select an image first.",gr.skip(),gr.skip(),gr.skip(),gr.skip()
+            return
+        try:
+            token = gate.claim("Images", confirmed)
+        except ProcessingCancelled:
+            return
+        except BusyTask as error:
+            yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),str(error),gr.skip(),gr.skip(),gr.skip(),gr.skip()
+            return
         path, created, published = None, False, False
         try:
             yield None, None, None, IDLE, "Processing…", gr.update(open=False,visible=False), gr.Column(visible=True), activity_text("Preparing image"), gr.Button(interactive=False)
+            token.wait()
             def job(emit):
                 captions = {"Preparing image": "Checking input and redaction settings",
                             "Loading detectors": "Initializing neural models",
@@ -126,6 +164,7 @@ def image_workspace(common):
                             "Applying redaction masks": "Concealing selected regions",
                             "Assessing disclosure risk": "Evaluating ANN and governance rules"}
                 stage = lambda name: emit(name, captions.get(name, ""))
+                partial = None
                 if kind == DOCUMENT:
                     result, decision, allowed = image_job(rgb, selected, use_ann, stage=stage)
                     score = ("Outside domain" if decision and decision.score is None else
@@ -136,6 +175,11 @@ def image_workspace(common):
                                   ("Full-line masks",result.label_fallbacks)])
                     counts = ", ".join(f"{k}: {n}" for k,n in sorted(result.masked.items()))
                     reason = decision.reason.replace("_"," ") if decision and decision.action=="withhold" else "No selected detections. For vehicle plates, choose Faces & number plates."
+                    unresolved = result.ocr_diagnostics.unresolved if result.ocr_diagnostics else 0
+                    if unresolved:
+                        reason = f"{unresolved} selected label(s) have no localized value. Try a clear, straight image."
+                        if result.masked and not use_ann:
+                            partial = review_image(result.image)
                 elif kind == SURVEILLANCE:
                     result = surveillance_image_job(rgb, model, stage=stage)
                     allowed = result.image is not None
@@ -152,39 +196,45 @@ def image_workspace(common):
                     save_image(result.image, path)
                     created = True
                     token.check()
-                return path, info, counts, reason
+                return path, info, counts, reason, partial
             with closing(stream_job(job, token)) as stream:
                 for event, payload in stream:
                     token.check()
                     if event == "progress":
+                        token.stage = " · ".join(str(x) for x in payload[:2] if x)
                         yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
                     else:
-                        path, info, counts, reason = payload
+                        path, info, counts, reason, partial = payload
             token.check()
             if path is None:
-                yield None,None,None,info,"Withheld · "+reason,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+                yield partial,None,None,info,("Review only · download withheld · " if partial is not None else "Withheld · ")+reason,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
                 return
             published = True
             yield str(path),None,str(path),info,"Review before sharing · "+counts,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
             token.check()
             yield gr.skip(),(rgb,str(path)),gr.skip(),gr.skip(),gr.skip(),gr.update(visible=True,open=False),gr.skip(),gr.skip(),gr.skip()
         except ProcessingCancelled:
+            if not token.silent:
+                yield None,None,None,IDLE,"Cancelled · ready to retry",gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
             return
         except Exception as error:
-            if not token.cancelled:
-                yield None,None,None,IDLE,job_error(error, "image"),gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
+            if not token.silent:
+                message = "Cancelled · ready to retry" if token.cancelled else job_error(error, "image")
+                yield None,None,None,IDLE,message,gr.update(visible=False),gr.Column(visible=False),"",gr.Button(interactive=True)
         finally:
             token.cancel()
-            slot.finish(token)
-            if created and not published:
-                path.unlink(missing_ok=True)
+            try:
+                if created and not published:
+                    path.unlink(missing_ok=True)
+            finally:
+                gate.finish(token)
 
     outputs = [result_view,compare,download,metrics,status,comparison,busy,activity,run]
-    run_event = run.click(process,[source,mode,detector,assess,*chosen],outputs,
-                          show_progress="hidden",trigger_mode="multiple",**common)
-    immediate = dict(queue=False, show_progress="hidden", cancels=[run_event])
+    run.click(process,[approval,source,mode,detector,assess,*chosen],outputs,
+                          js=start_js("Images"),show_progress="hidden",trigger_mode="multiple",concurrency_limit=1)
+    immediate = dict(queue=False, show_progress="hidden")
     def clear_result():
-        slot.cancel()
+        gate.cancel("Images",silent=True)
         return None,None,None,IDLE,"Ready",gr.update(visible=False,open=False),gr.Column(visible=False),"",gr.Button(interactive=True)
     for control in [source,detector,assess,*chosen]:
         control.input(clear_result,None,outputs,**immediate)
@@ -194,11 +244,10 @@ def image_workspace(common):
     reset.click(lambda: (None,*clear_result(),DOCUMENT,"RT-DETR",False,*([True]*len(chosen)),
                          gr.Column(visible=True),gr.Column(visible=False)),
                 None,[source,*outputs,mode,detector,assess,*chosen,document_settings,surveillance_settings],**immediate)
-    return slot, outputs, clear_result, run_event
+    return outputs
 
 
-def video_workspace(common):
-    slot = JobSlot()
+def video_workspace(gate, approval):
     title("Video")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
@@ -219,11 +268,21 @@ def video_workspace(common):
             reset = gr.Button("Reset",elem_classes=["parda-btn-reset"])
             download = gr.File(label="Redacted MP4",interactive=False)
 
-    def process(path, model, track, continuous):
-        token = slot.begin()
+    def process(confirmed, path, model, track, continuous):
+        if not path:
+            yield gr.skip(),gr.skip(),gr.skip(),"Select an MP4 first.",gr.skip(),gr.skip(),gr.skip()
+            return
+        try:
+            token = gate.claim("Video", confirmed)
+        except ProcessingCancelled:
+            return
+        except BusyTask as error:
+            yield gr.skip(),gr.skip(),gr.skip(),str(error),gr.skip(),gr.skip(),gr.skip()
+            return
         dest, created, published = None, False, False
         try:
             yield None,None,IDLE,"Processing…",gr.Column(visible=True),activity_text("Preparing video"),gr.Button(interactive=False)
+            token.wait()
             def job(emit):
                 if not path:
                     raise ValueError("Select an MP4")
@@ -249,6 +308,7 @@ def video_workspace(common):
                 for kind,payload in stream:
                     token.check()
                     if kind == "progress":
+                        token.stage = " · ".join(str(x) for x in payload[:2] if x)
                         yield gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),activity_text(*payload),gr.skip()
                     else:
                         dest,summary,temporal = payload
@@ -259,6 +319,7 @@ def video_workspace(common):
                           ("Tracked frames",temporal.propagated_frames if temporal else 0),
                           ("Black frames",summary.withheld_frames)])
             # Publish only the verified export; preview failure cannot clear it.
+            token.stage = "Preparing browser playback"
             published = True
             yield None,str(dest),info,"Download ready · preparing playback",gr.Column(visible=True),activity_text("Preparing preview","Encoding browser-compatible playback"),gr.skip()
             with TemporaryDirectory(prefix="parda-preview-") as folder:
@@ -266,7 +327,7 @@ def video_workspace(common):
                     token.check()
                     playable = prepare_video_preview(dest,Path(folder)/"preview.mp4",summary,check_cancel=token.check)
                 except ProcessingCancelled:
-                    return
+                    raise
                 except Exception as error:
                     if not token.cancelled:
                         yield None,gr.skip(),gr.skip(),f"Download ready · preview unavailable ({type(error).__name__}). Open the MP4 locally.",gr.Column(visible=False),"",gr.Button(interactive=True)
@@ -274,22 +335,27 @@ def video_workspace(common):
                 token.check()
                 yield str(playable),gr.skip(),gr.skip(),"Review the complete clip · audio removed",gr.Column(visible=False),"",gr.Button(interactive=True)
         except ProcessingCancelled:
+            if not token.silent:
+                yield gr.skip(),gr.skip(),gr.skip(),"Cancelled · ready to retry",gr.Column(visible=False),"",gr.Button(interactive=True)
             return
         except Exception as error:
-            if not token.cancelled:
-                yield None,None,IDLE,job_error(error,"video"),gr.Column(visible=False),"",gr.Button(interactive=True)
+            if not token.silent:
+                message = "Cancelled · ready to retry" if token.cancelled else job_error(error,"video")
+                yield gr.skip() if published else None,gr.skip() if published else None,gr.skip() if published else IDLE,message,gr.Column(visible=False),"",gr.Button(interactive=True)
         finally:
             token.cancel()
-            slot.finish(token)
-            if created and not published:
-                dest.unlink(missing_ok=True)
+            try:
+                if created and not published:
+                    dest.unlink(missing_ok=True)
+            finally:
+                gate.finish(token)
 
     outputs = [preview,download,metrics,status,busy,activity,run]
-    run_event = run.click(process,[source,detector,stabilize,review],outputs,
-                          show_progress="hidden",trigger_mode="multiple",**common)
-    immediate = dict(queue=False,show_progress="hidden",cancels=[run_event])
+    run.click(process,[approval,source,detector,stabilize,review],outputs,
+                          js=start_js("Video"),show_progress="hidden",trigger_mode="multiple",concurrency_limit=1)
+    immediate = dict(queue=False,show_progress="hidden")
     def clear_result(message="Ready"):
-        slot.cancel()
+        gate.cancel("Video",silent=True)
         return None,None,IDLE,message,gr.Column(visible=False),"",gr.Button(interactive=True)
     source.upload(clear_result,None,outputs,**immediate)
     source.clear(clear_result,None,outputs,**immediate)
@@ -298,10 +364,13 @@ def video_workspace(common):
     cancel.click(lambda: clear_result("Cancelled · ready to retry"),None,outputs,**immediate)
     reset.click(lambda: (None,*clear_result(),"RT-DETR",True,True),
                 None,[source,*outputs,detector,stabilize,review],**immediate)
-    return slot, outputs, clear_result, run_event
+    return outputs
 
 
-def camera_workspace(camera, pump, mode, common):
+def camera_workspace(camera, pump, mode, gate, approval):
+    section = "Live camera" if mode == "document" else "Presenter"
+    token = None
+    session = None
     title("Live camera" if mode=="document" else "Presenter")
     with gr.Row(elem_classes=["parda-workspace"]):
         with gr.Column(scale=3,min_width=320):
@@ -312,8 +381,11 @@ def camera_workspace(camera, pump, mode, common):
             index = gr.Dropdown(["0","1","2"],value="0",label="Device")
             if mode=="document":
                 gr.HTML('<div class="parda-section-title">'+icon("scan")+'<h3>Redaction</h3></div>')
+                fast = gr.Checkbox(value=False,label="Faster preview · conceal all detected text",container=False)
                 chosen = switches()
-                gr.Markdown("Off = visible. Start applies changes.",elem_classes=["parda-muted"])
+                gr.Markdown("Detailed mode uses category switches. Faster mode masks all detected text, including labels. Start applies changes.",elem_classes=["parda-muted"])
+                fast.input(lambda enabled: [gr.Checkbox(interactive=not enabled) for _ in chosen[1:]],
+                           fast,chosen[1:],queue=False,show_progress="hidden")
             else:
                 chosen = []
             start = gr.Button("Start camera",variant="primary",elem_classes=["parda-action","parda-btn-play"])
@@ -323,7 +395,7 @@ def camera_workspace(camera, pump, mode, common):
                 gr.Markdown("Enroll yourself while alone to allow your face to remain visible.",elem_classes=["parda-muted"])
             stop = gr.Button("Stop camera",variant="stop",elem_classes=["parda-btn-stop"])
             gr.Markdown("Review only · missed details may be visible.",elem_classes=["parda-muted"])
-    timer = gr.Timer(.08,active=False)
+    timer = gr.Timer(.5,active=False)
     def failure(error):
         if error == "CameraUnavailableError":
             return "Camera unavailable · close Camera/Teams/Zoom, check Windows camera permissions or try another device."
@@ -339,128 +411,165 @@ def camera_workspace(camera, pump, mode, common):
             message = f"{result.detected} faces · {result.masked} masked · {result.retained} retained"
             if not result.detected:
                 message += " · no face detected; preview withheld"
-        return preview_html(result.image),message+f" · {ms:.0f} ms · {fps:.1f} processed FPS"
+        return message+f" · {ms:.0f} ms · {fps:.1f} processed FPS"
 
-    def begin(device,*selection):
-        yield '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first protected frame")+"</div>","Opening camera…",gr.update(value=.08,active=False)
+    def begin(confirmed,device,*selection):
+        nonlocal token, session
         try:
-            policy = policy_from_switches(selection) if mode=="document" else None
-            pump.start(int(device),mode=mode,policy=policy)
-            sample,error = pump.take(wait=3)
-            if error:
-                pump.stop()
-                yield EMPTY,failure(error),gr.update(value=.08,active=False)
-            elif sample is not None and camera.active:
-                image,message = render_sample(sample)
-                yield image,message,gr.update(value=.08,active=True)
-            elif camera.active:
-                yield gr.skip(),"Camera open · processing first frame",gr.update(value=.08,active=True)
-            else:
-                yield EMPTY,"Camera stopped",gr.update(value=.08,active=False)
+            owner = gate.claim(section, confirmed)
+        except ProcessingCancelled:
+            return
+        except BusyTask as error:
+            yield gr.skip(),str(error),gr.skip()
+            return
+        token, session = owner, None
+        handed_off = False
+        try:
+            yield '<div class="parda-camera-loading">'+EMBLEM+activity_text("Starting camera","Waiting for first processed frame")+"</div>","Opening camera…",gr.update(active=False)
+            owner.wait()
+            owner.stage = "Opening camera"
+            fast_text = bool(selection[0]) if mode=="document" else False
+            policy = policy_from_switches(selection[1:]) if mode=="document" else None
+            session = pump.start(int(device),mode=mode,policy=policy,fast_text=fast_text,
+                                 ticket=owner,finished=gate.finish)
+            handed_off = True
+            owner.check()
+            owner.stage = "Processed camera preview"
+            yield preview_html(pump),"Camera open · waiting for processed frame",gr.update(active=True)
+        except ProcessingCancelled:
+            if not owner.silent:
+                yield EMPTY,"Camera cancelled",gr.update(active=False)
         except Exception as error:
-            pump.stop()
-            yield EMPTY,failure(type(error).__name__),gr.update(value=.08,active=False)
+            if not owner.silent:
+                yield EMPTY,failure(type(error).__name__),gr.update(active=False)
+        finally:
+            if not handed_off:
+                gate.finish(owner)
+                if token is owner:
+                    token,session = None,None
 
     def tick():
-        if camera.mode != mode:
-            return gr.skip(),gr.skip(),gr.update(value=.08,active=False)
-        sample,error = pump.take()
-        if error:
-            pump.stop()
-            return EMPTY,failure(error),gr.update(value=.08,active=False)
-        if not camera.active:
-            # A queued tick must not erase a useful failure/stop message.
-            return gr.skip(),gr.skip(),gr.update(value=.08,active=False)
+        if session is None:
+            return gr.skip(),gr.skip(),gr.update(active=False)
+        sample,error,running = pump.snapshot(session)
+        if not running:
+            return EMPTY,failure(error) if error else "Camera stopped",gr.update(active=False)
         if sample is None:
             return gr.skip(),gr.skip(),gr.skip()
-        try:
-            image,message = render_sample(sample)
-            return image,message,gr.skip()
-        except Exception as error:
-            pump.stop()
-            return EMPTY,failure(type(error).__name__),gr.update(value=.08,active=False)
+        return gr.skip(),render_sample(sample),gr.skip()
+
     def end():
-        pump.stop()
-        return EMPTY,"Camera stopped",gr.update(value=.08,active=False)
+        nonlocal session
+        gate.cancel(section,silent=True)
+        session = None
+        return EMPTY,"Camera stopped",gr.update(active=False)
+
     outputs = [preview,status,timer]
-    start.click(begin,[index,*chosen],outputs,show_progress="hidden",**common)
-    stop.click(end,None,outputs,**common)
-    timer.tick(tick,None,outputs,show_progress="hidden",trigger_mode="once",**common)
+    start.click(begin,[approval,index,*([fast,*chosen] if mode=="document" else [])],outputs,
+                js=start_js(section),show_progress="hidden",concurrency_limit=1,trigger_mode="multiple")
+    stop.click(end,None,outputs,queue=False,show_progress="hidden")
+    timer.tick(tick,None,outputs,show_progress="hidden",trigger_mode="once",queue=False)
     if mode=="presenter":
+        def change(enroll):
+            nonlocal session
+            with pump.lifecycle:
+                if token is None or not gate.owns(token):
+                    return EMPTY,"Start Presenter first"
+                try:
+                    pump.change_enrollment(enroll,session=session)
+                    session = pump.session
+                    return preview_html(pump),"Presenter enrolled" if enroll else "Enrollment cleared"
+                except Exception:
+                    session = pump.session
+                    return (preview_html(pump) if gate.owns(token) and camera.active else EMPTY,
+                            "Enrollment change failed · face the camera alone")
         def authorize():
-            try:
-                pump.change_enrollment(True)
-                return EMPTY,"Presenter enrolled"
-            except Exception:
-                return EMPTY,"Enrollment failed · start camera and face it alone"
+            return change(True)
         def revoke():
-            pump.change_enrollment(False)
-            return EMPTY,"Enrollment cleared"
-        enroll.click(authorize,None,[preview,status],**common)
-        clear.click(revoke,None,[preview,status],**common)
+            return change(False)
+        enroll.click(authorize,None,[preview,status],queue=False,show_progress="hidden")
+        clear.click(revoke,None,[preview,status],queue=False,show_progress="hidden")
     return outputs
 
 
-def build(camera, pump=None):
+def build(camera, pump=None, gate=None):
     pump = pump if pump is not None else PreviewPump(camera)
-    common = dict(concurrency_id="workspace",concurrency_limit=1)
+    gate = gate if gate is not None else TaskCoordinator()
     with gr.Blocks(title="Parda",analytics_enabled=False,fill_width=True,delete_cache=(3600,3600)) as demo:
+        approval = gr.Textbox(value="",visible=False)
         with gr.Row(elem_id="parda-shell"):
             with gr.Column(scale=0,min_width=194,elem_id="parda-sidebar"):
                 mark = (ROOT/"assets/parda-mark.svg").read_text(encoding="utf-8")
                 gr.HTML('<div class="parda-brand">'+mark+'<span>parda<b>.</b></span></div>')
                 nav = gr.Radio(list(PAGES),value="Images",show_label=False,elem_id="parda-nav",container=False)
+                gr.HTML('<div id="parda-task-status" class="parda-task-status" role="status"></div>')
+                stop_active = gr.Button("Stop active task",size="sm",variant="stop",elem_id="parda-stop-active")
+                stop_active.click(lambda: gate.cancel(),None,None,queue=False,show_progress="hidden")
             with gr.Column(scale=1,min_width=340,elem_id="parda-main"):
                 with gr.Column(elem_classes=["parda-page"]) as images:
-                    image_job_ui = image_workspace(common)
+                    image_workspace(gate,approval)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as videos:
-                    video_job_ui = video_workspace(common)
+                    video_workspace(gate,approval)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as live:
-                    live_outputs = camera_workspace(camera,pump,"document",common)
+                    camera_workspace(camera,pump,"document",gate,approval)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as presenter:
-                    presenter_outputs = camera_workspace(camera,pump,"presenter",common)
+                    camera_workspace(camera,pump,"presenter",gate,approval)
                 with gr.Column(visible=False,elem_classes=["parda-page"]) as model:
                     title("Model","Document risk assessment")
                     gr.HTML(report_html())
-        def cancel_media():
-            media = []
-            for slot, outputs, clear, _ in (image_job_ui, video_job_ui):
-                media.extend(clear() if slot.cancel() else [gr.skip()]*len(outputs))
-            return media
-
         def navigate(page):
-            pump.stop()
-            return (*[gr.Column(visible=page==name) for name in PAGES],
-                    EMPTY,"Ready",gr.update(value=.08,active=False),EMPTY,"Ready",gr.update(value=.08,active=False))
+            return tuple(gr.Column(visible=page==name) for name in PAGES)
 
-        # Cancellation bypasses the long-running inference queue. Actual page
-        # switching stays serialized with camera start/stop to prevent a hidden
-        # camera reopening after navigation.
-        nav.input(cancel_media,None,[*image_job_ui[1],*video_job_ui[1]],
-                  show_progress="hidden",queue=False,
-                  cancels=[image_job_ui[3],video_job_ui[3]]).then(
-                      navigate,nav,[images,videos,live,presenter,model,*live_outputs,*presenter_outputs],
-                      show_progress="hidden",**common)
+        nav.input(navigate,nav,[images,videos,live,presenter,model],
+                  show_progress="hidden",queue=False,trigger_mode="always_last")
+
         def unload():
-            image_job_ui[0].cancel()
-            video_job_ui[0].cancel()
-            pump.stop()
+            gate.cancel()
         demo.unload(unload)
+    demo.task_gate = gate
+    demo.preview_pump = pump
     return demo
 
 
+def launch(demo, *, inbrowser=True):
+    from fastapi.responses import JSONResponse, StreamingResponse
+    import webbrowser
+
+    server, url, _ = demo.queue().launch(server_name="127.0.0.1",server_port=7860,share=False,
+                        prevent_thread_lock=True,inbrowser=False,ssr_mode=False,
+                        theme=make_theme(),css=(ROOT/"static/ui.css").read_text(encoding="utf-8"),
+                        js=(ROOT/"static/ui.js").read_text(encoding="utf-8"),
+                        favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[],max_file_size="150mb")
+    @server.get("/parda/task", include_in_schema=False)
+    def task():
+        return JSONResponse(demo.task_gate.snapshot(),headers={"Cache-Control":"no-store"})
+
+    @server.get("/parda/preview/{generation}", include_in_schema=False)
+    def preview(generation: str):
+        pump = demo.preview_pump
+        if not generation or not pump.snapshot(generation)[2]:
+            return JSONResponse(None,status_code=404,headers={"Cache-Control":"no-store"})
+        return StreamingResponse(pump.frames(generation),media_type="multipart/x-mixed-replace; boundary=frame",
+                                 headers={"Cache-Control":"no-store, max-age=0","X-Content-Type-Options":"nosniff"})
+
+    if inbrowser:
+        webbrowser.open(url)
+    return server, url
+
+
 def main():
+    # Bound native CPU pools on ordinary laptops.
+    cv2.setNumThreads(2)
     presenter = PresenterSession(FaceDetector(FACE_MODEL),FaceComparison())
     capture_factory = cv2.VideoCapture if os.environ.get('PARDA_LEGACY_CAMERA') == '1' else LatestCapture
     camera = CameraSession(presenter,capture_factory=capture_factory,document=LiveDocument(presenter.faces,TextDetector(allow_unresolved=True)))
     pump = PreviewPump(camera)
     demo = build(camera,pump)
     try:
-        demo.queue().launch(server_name="127.0.0.1",server_port=7860,share=False,inbrowser=True,
-                            theme=make_theme(),css=(ROOT/"static/ui.css").read_text(encoding="utf-8"),
-                            js=(ROOT/"static/ui.js").read_text(encoding="utf-8"),
-                            favicon_path=str(ROOT/"assets/parda-mark.svg"),footer_links=[],max_file_size="150mb")
+        launch(demo)
+        demo.block_thread()
     finally:
+        demo.task_gate.cancel()
         pump.stop()
 
 

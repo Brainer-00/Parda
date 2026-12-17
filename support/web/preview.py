@@ -1,6 +1,8 @@
 """Bounded latest-frame capture and independently processed preview."""
 from threading import Condition, Event, Lock, RLock, Thread
 from time import monotonic
+from uuid import uuid4
+import asyncio
 import sys
 
 import cv2
@@ -83,7 +85,11 @@ class LatestCapture:
                     if not device.isOpened():
                         continue
                     for prop, value in self.properties.items():
-                        device.set(prop, value)
+                        try:
+                            device.set(prop, value)
+                        except cv2.error:
+                            if prop not in (cv2.CAP_PROP_FPS, cv2.CAP_PROP_BUFFERSIZE):
+                                raise
                     # Allow a few warm-up reads before trying the next backend.
                     for _ in range(3):
                         if self.stop_event.is_set():
@@ -139,7 +145,7 @@ class LatestCapture:
 
 
 class PreviewPump:
-    """One inference worker and at most one processed result; no backlog."""
+    """One inference worker and one encoded protected frame, with no backlog."""
     def __init__(self, camera):
         self.camera = camera
         self.lock = Lock()
@@ -151,14 +157,34 @@ class PreviewPump:
         self.error = None
         self.last_time = None
         self.fps = 0.
+        self.jpeg = None
+        self.sequence = 0
+        self.session = None
+        self.ticket = None
+        self.finished = None
+        self.running = False
 
-    def start(self, index, *, mode, policy=None):
+    def start(self, index, *, mode, policy=None, fast_text=False, ticket=None, finished=None):
         with self.lifecycle:
             self.stop()
-            self.camera.start(index, mode=mode)
+            self.ticket, self.finished = ticket, finished
             if policy is not None:
                 self.camera.document.policy = policy
-            self.resume()
+                self.camera.document.fast_text = fast_text
+            try:
+                if ticket is not None:
+                    ticket.check()
+                self.camera.start(index, mode=mode)
+                if ticket is not None:
+                    ticket.check()
+                with self.ready:
+                    self.session = uuid4().hex
+                    self.running = True
+                self.resume()
+                return self.session
+            except BaseException:
+                self._terminal()
+                raise
 
     def resume(self):
         with self.lifecycle:
@@ -168,39 +194,91 @@ class PreviewPump:
         if self.thread is not None:
             raise RuntimeError("Preview already running")
         self.stop_event.clear()
-        with self.lock:
-            self.latest = self.error = self.last_time = None
+        with self.ready:
+            self.latest = self.error = self.last_time = self.jpeg = None
             self.fps = 0.
+            self.running = True
         self.thread = Thread(target=self._loop, daemon=True, name="parda-inference")
         self.thread.start()
 
+    def _cancelled(self):
+        return self.ticket is not None and self.ticket.cancelled
+
     def _loop(self):
+        failed = False
         try:
-            while not self.stop_event.is_set():
+            while not self.stop_event.is_set() and not self._cancelled():
                 result, ms = self.camera.next_frame()
+                ok,data = cv2.imencode(".jpg",result.image,[cv2.IMWRITE_JPEG_QUALITY,72])
+                if not ok:
+                    raise ValueError("Preview encoding failed")
                 now = monotonic()
-                with self.lock:
-                    if self.stop_event.is_set():
+                with self.ready:
+                    if self.stop_event.is_set() or self._cancelled():
                         break
                     if self.last_time is not None:
-                        current = 1/max(now-self.last_time, .001)
+                        current = 1/max(now-self.last_time,.001)
                         self.fps = current if not self.fps else .8*self.fps + .2*current
                     self.last_time = now
-                    self.latest = (result, ms, self.fps)
+                    self.latest = (result,ms,self.fps)
+                    self.jpeg = data.tobytes()
+                    self.sequence += 1
                     self.ready.notify_all()
         except Exception as error:
-            with self.lock:
-                self.latest = None
+            failed = True
+            with self.ready:
+                self.latest = self.jpeg = None
                 self.error = type(error).__name__
                 self.ready.notify_all()
+        finally:
+            if failed or self._cancelled():
+                self._terminal()
+
+    def _terminal(self):
+        # Called after the worker's final inference or after explicit join.
+        # Release capture before allowing a replacement to acquire inference.
+        try:
+            self.camera.stop()
+        finally:
+            with self.ready:
+                self.running = False
+                self.latest = self.jpeg = None
+                callback, ticket = self.finished, self.ticket
+                self.finished = self.ticket = None
+                self.ready.notify_all()
+            if callback is not None and ticket is not None:
+                callback(ticket)
 
     def take(self, wait=0):
+        """Consume latest sample (used by local tests and diagnostics)."""
         with self.ready:
             if wait and self.latest is None and self.error is None:
                 self.ready.wait_for(lambda: self.latest is not None or self.error is not None
-                                    or self.stop_event.is_set(), timeout=wait)
-            value, self.latest = self.latest, None
-            return value, self.error
+                                    or self.stop_event.is_set(),timeout=wait)
+            value,self.latest = self.latest,None
+            return value,self.error
+
+    def snapshot(self, session):
+        with self.ready:
+            if session != self.session:
+                return None,None,False
+            return self.latest,self.error,self.running and not self._cancelled()
+
+    async def frames(self, session):
+        """Multipart body; slow clients skip old protected JPEGs."""
+        seq = -1
+        while True:
+            with self.ready:
+                if session != self.session or not self.running or self.stop_event.is_set() or self._cancelled():
+                    return
+                data = self.jpeg if self.sequence != seq else None
+                if data is not None:
+                    seq = self.sequence
+            if data is None:
+                await asyncio.sleep(.025)
+                continue
+            yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                   + str(len(data)).encode("ascii") + b"\r\n\r\n" + data + b"\r\n")
 
     def pause(self):
         with self.lifecycle:
@@ -211,25 +289,34 @@ class PreviewPump:
         if self.thread is not None:
             self.thread.join()
             self.thread = None
-        with self.lock:
-            self.latest = self.error = self.last_time = None
+        with self.ready:
+            self.latest = self.jpeg = self.last_time = None
             self.fps = 0.
             self.ready.notify_all()
 
     def stop(self):
         with self.lifecycle:
             self._pause()
-            self.camera.stop()
+            self._terminal()
 
-    def change_enrollment(self, enroll):
+    def change_enrollment(self, enroll, session=None):
         with self.lifecycle:
+            if session is not None and session != self.session:
+                raise ValueError("Camera session has changed")
+            if not self.running or self._cancelled():
+                raise ValueError("Camera is not active")
             self._pause()
             try:
+                if not self.running or self._cancelled():
+                    raise ValueError("Camera is stopping")
                 if enroll:
                     self.camera.enroll(consent=True)
                 else:
                     self.camera.clear()
             finally:
-                if self.camera.active:
-                    self._resume()
-
+                if self.camera.active and not self._cancelled():
+                    with self.ready:
+                        self.session = uuid4().hex
+                    self.resume()
+                else:
+                    self._terminal()

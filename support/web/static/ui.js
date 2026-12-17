@@ -37,4 +37,21 @@
   });
   observer.observe(document.body, {childList: true, subtree: true});
   decorate();
+  // Task activity remains visible in the rail while browsing other modes.
+  async function refreshTask() {
+    const target = document.getElementById("parda-task-status");
+    if (target) {
+      try {
+        const response = await fetch("/parda/task", {cache:"no-store"});
+        if (response.ok) {
+          const task = await response.json();
+          target.textContent = task ? task.section + (task.cancelling ? " · stopping…" : " · " + task.stage) : "";
+          const stop = document.getElementById("parda-stop-active");
+          if (stop) stop.hidden = !task;
+        }
+      } catch { /* no stale success claims */ target.textContent = ""; }
+    }
+    setTimeout(refreshTask, 700);
+  }
+  refreshTask();
 }

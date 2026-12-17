@@ -59,7 +59,11 @@ def adjacent_values(label: OCRLine, lines: list[OCRLine]) -> list[int]:
         aligned = abs(x-lx) <= max(1.7*h, .35*(lr-lx))
         if label.label.categories == {"name", "phone"}:
             aligned = lx-h <= x <= lr+h
-        if y >= lb-.12*h and y-lb <= 2.5*h and aligned:
+        # OCR quadrilaterals often overlap even when the glyph rows do not.
+        # Accept modest vertical overlap only if the next box is clearly
+        # lower-centered; same-row or stacked labels remain blockers.
+        lower = (y+b-ly-lb)/2 >= .45*min(height,b-y)
+        if lower and y >= lb-.35*min(height,b-y) and y-lb <= 2.5*h and aligned:
             return (1, max(0., y-lb) + .25*abs(x-lx))
         return None
 
@@ -225,4 +229,24 @@ class TextDetector:
                                    allow_unresolved=self.allow_unresolved,
                                    required_categories=self.required_categories)
         self.last_diagnostics = diagnostics
+        return regions
+
+    def text_boxes(self, image: np.ndarray) -> list[Region]:
+        """Fast camera option: detect and conceal every located text box."""
+        result = self.engine(image, use_det=True, use_cls=False, use_rec=False,
+                             return_word_box=False, return_single_char_box=False)
+        if result.boxes is None and result.scores is None:
+            return []
+        if result.boxes is None or result.scores is None or len(result.boxes) != len(result.scores):
+            raise ValueError("Incomplete text detection")
+        regions = []
+        for box, score in zip(result.boxes,result.scores):
+            points = np.asarray(box,dtype=float)
+            if points.shape != (4,2) or not np.isfinite(points).all() or not 0 <= float(score) <= 1:
+                raise ValueError("Invalid text detection")
+            left,top = points.min(axis=0)
+            right,bottom = points.max(axis=0)
+            if right <= left or bottom <= top:
+                raise ValueError("Invalid text geometry")
+            regions.append(Region("text",left,top,right-left,bottom-top,float(score)))
         return regions

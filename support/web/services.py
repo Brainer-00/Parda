@@ -51,7 +51,7 @@ def validated_image(rgb):
 
 
 def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage=None):
-    """Return only permitted result; do not expose a withheld image."""
+    """Return localized masks and an independent export decision."""
     image = validated_image(rgb)
     if stage is not None:
         stage("Preparing image")
@@ -61,12 +61,13 @@ def image_job(rgb, switches, assess, *, faces=None, text=None, model=None, stage
     if stage is not None:
         stage("Loading detectors")
     result = process_image(image, faces if faces is not None else FaceDetector(FACE_MODEL),
-                           text if text is not None else TextDetector(required_categories=SUPPORTED-policy.retain),
+                           text if text is not None else TextDetector(allow_unresolved=True, required_categories=SUPPORTED-policy.retain),
                            policy, stage=stage)
     if assess and stage is not None:
         stage("Assessing disclosure risk")
     decision = assess_document(image, result, policy, model) if assess else None
-    permitted = bool(result.masked) and (decision is None or decision.action != "withhold")
+    unresolved = bool(result.ocr_diagnostics and result.ocr_diagnostics.unresolved)
+    permitted = bool(result.masked) and not unresolved and (decision is None or decision.action != "withhold")
     return result, decision, permitted
 
 

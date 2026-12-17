@@ -226,3 +226,18 @@
   .parda-workspace {flex-wrap:wrap!important;}
   .parda-panel {max-width:none;min-width:0!important;width:100%;}
 }
+
+/* Native radio wrappers must fit inside the rail, including hover/focus. */
+#parda-nav, #parda-nav fieldset, #parda-nav .wrap {
+  min-width:0!important; max-width:100%!important; overflow-x:hidden!important;
+  scrollbar-width:none; box-sizing:border-box;
+}
+#parda-nav::-webkit-scrollbar, #parda-nav fieldset::-webkit-scrollbar,
+#parda-nav .wrap::-webkit-scrollbar {display:none}
+#parda-nav label {box-sizing:border-box; min-width:0; max-width:100%;}
+#parda-nav label:hover {transform:none;}
+#parda-nav label:focus-within {outline-offset:-2px;}
+.parda-task-status {font-size:12px;color:var(--p-muted);padding:0 8px;overflow-wrap:anywhere;}
+.parda-task-status:empty {display:none;}
+#parda-sidebar {box-sizing:border-box;overflow-x:hidden;}
+#parda-stop-active[hidden] {display:none!important;}

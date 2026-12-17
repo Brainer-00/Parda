@@ -33,9 +33,9 @@ def test_stream_propagates_failure():
 def test_cancellation_stops_stream_and_worker():
     from threading import Event
     from parda.cancellation import ProcessingCancelled
-    from support.web.activity import JobSlot
-    slot = JobSlot()
-    token = slot.begin()
+    from support.web.tasks import TaskCoordinator
+    slot = TaskCoordinator()
+    token = slot.claim("Video")
     exited = Event()
     def job(emit):
         try:
@@ -50,6 +50,65 @@ def test_cancellation_stops_stream_and_worker():
     with pytest.raises(ProcessingCancelled):
         next(stream)
     assert exited.is_set()
-    replacement = slot.begin()
+    replacement = slot.claim("Images",token.id)
     slot.finish(token)
+    replacement.wait()
     assert slot.cancel() and replacement.cancelled
+    slot.finish(replacement)
+
+def test_task_confirmation_and_replacement_waits_for_cleanup():
+    from threading import Event, Thread
+    from support.web.tasks import TaskCoordinator, BusyTask
+    gate = TaskCoordinator()
+    video = gate.claim("Video")
+    video.stage = "Frame 5 of 10"
+    with pytest.raises(BusyTask,match="Video.*Frame 5"):
+        gate.claim("Images")
+    assert not video.cancelled
+    assert not gate.cancel("Images")
+    image = gate.claim("Images",video.id)
+    assert video.cancelled
+    assert gate.snapshot()["section"] == "Images"
+    with pytest.raises(BusyTask,match="Images"):
+        gate.claim("Presenter",video.id)
+    waiting = Event()
+    t = Thread(target=lambda: (image.wait(), waiting.set()))
+    t.start()
+    assert not waiting.wait(.05)
+    gate.finish(video)
+    assert waiting.wait(1)
+    t.join()
+    assert gate.owns(image)
+    gate.finish(image)
+    assert gate.snapshot() is None
+
+
+def test_declined_replacement_does_not_cancel_active_task():
+    from parda.cancellation import ProcessingCancelled
+    from support.web.tasks import TaskCoordinator
+    gate = TaskCoordinator()
+    first = gate.claim("Video")
+    with pytest.raises(ProcessingCancelled):
+        gate.claim("Images", "declined")
+    assert gate.owns(first)
+    gate.finish(first)
+
+
+def test_chained_replacements_wait_for_original_worker():
+    from threading import Event, Thread
+    from support.web.tasks import TaskCoordinator
+    gate = TaskCoordinator()
+    first = gate.claim("Video")
+    second = gate.claim("Images", first.id)
+    third = gate.claim("Presenter", second.id)
+    ended = Event()
+    worker = Thread(target=lambda: (gate.finish(second), ended.set()))
+    worker.start()
+    assert not ended.wait(.05)
+    gate.finish(first)
+    assert ended.wait(1)
+    worker.join()
+    third.wait()
+    assert gate.owns(third)
+    gate.finish(third)
+    assert gate.snapshot() is None

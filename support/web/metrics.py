@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 from .icons import icon
+from parda.self_assessment import RiskModel
 
 
 def stats(items):
@@ -15,10 +16,13 @@ def stats(items):
 def report_html():
     try:
         report = json.loads(Path("models/document_risk_report.json").read_text(encoding="utf-8"))
+        model = RiskModel.load(Path("models/document_risk.json"))
+        if not math.isclose(report["threshold"],model.threshold,rel_tol=0,abs_tol=1e-8):
+            raise ValueError("Report cutoff differs from bundled model")
         test = report["metrics"]["test"]
         train, val = report["loss"]["loss"], report["loss"]["val_loss"]
         n = len(train)
-        if n != len(val) or n < 2 or not all(math.isfinite(x) for x in train+val):
+        if n != len(val) or n != report["epochs"] or n < 2 or not all(math.isfinite(x) and x >= 0 for x in train+val):
             raise ValueError("Invalid loss history")
         lo = math.floor(min(train+val)*20)/20
         hi = max(math.ceil(max(train+val)*20)/20,lo+.05)
@@ -52,7 +56,9 @@ def report_html():
         for name in ("ann","rule","combined"):
             m = test[name]
             total = m["n"]
-            if total <= 0:
+            if (total <= 0 or sum(m[k] for k in ("tn","fp","fn","tp")) != total
+                    or any(type(m[k]) is not int or m[k] < 0 for k in ("tn","fp","fn","tp"))
+                    or total != test["ann"]["n"]):
                 raise ValueError("Invalid sample count")
             proceed = (m["tn"]+m["fn"])/total
             hold = (m["tp"]+m["fp"])/total
@@ -60,8 +66,11 @@ def report_html():
             table += f'<tr><td>{name.upper()}</td><td>{m["fn"]}</td><td>{m["fp"]}/{m["fp"]+m["tn"]}</td><td>{m["tp"]}/{m["tp"]+m["fn"]}</td></tr>'
         bars += '<div class="parda-legend"><span><i style="background:#93c5fd"></i>Proceed</span><span><i style="background:#f97316"></i>Withhold</span></div></section>'
         table += '</tbody></table></section>'
-        note = '<p class="parda-note">20 synthetic test samples, including 2 incomplete masks. Validation loss rises while training loss falls; the ANN frequently withholds successful masks. Not validated for real IDs, live cameras or CCTV.</p>'
-        return stats([("Parameters",289),("Samples",sum(x["count"] for x in report["counts"])),
+        ann = test["ann"]
+        note = (f'<p class="parda-note">Historical training report · {ann["n"]} synthetic test samples, '
+                f'including {ann["tp"]+ann["fn"]} incomplete masks. The ANN falsely withheld '
+                f'{ann["fp"]} successful masks. Not validated for real IDs, live cameras or CCTV.</p>')
+        return stats([("Parameters",sum(w.size for w in model.weights)),("Samples",sum(x["count"] for x in report["counts"])),
                       ("Epochs",report["epochs"]),("Cutoff",f'{report["threshold"]:.4f}')])+chart+'<div class="parda-eval-grid">'+bars+table+'</div>'+note
     except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
         return '<p class="parda-muted">Training report unavailable.</p>'

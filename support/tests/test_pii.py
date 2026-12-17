@@ -167,3 +167,20 @@ def test_layout_association_does_not_claim_unlabelled_name():
     result = SimpleNamespace(boxes=[[[10,10],[100,10],[100,25],[10,25]]],
                              txts=["Example Student"],scores=[.99])
     assert regions_from_ocr(result) == []
+
+
+def test_overlapping_label_value_boxes_on_separate_rows():
+    from parda.text import OCRDiagnostics
+    def box(x,y,w,h):
+        return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+    lines = SimpleNamespace(
+        boxes=[box(10,10,35,20),box(12,27,125,20),
+               box(10,64,85,20),box(12,81,125,20),
+               box(10,118,90,20),box(12,135,140,20)],
+        txts=["Name","Example Student","Father Name","Example Guardian",
+              "Identity Number","00000-0000000-0"],
+        scores=[.99]*6)
+    diagnostics = OCRDiagnostics()
+    result = regions_from_ocr(lines,diagnostics=diagnostics,allow_unresolved=True)
+    assert diagnostics.unresolved == 0
+    assert {(r.category,r.y) for r in result} == {("name",27),("name",81),("cnic",135)}

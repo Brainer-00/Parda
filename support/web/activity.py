@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from queue import Empty, Queue
-from threading import Lock
 
 from parda.cancellation import Cancellation
 
@@ -30,33 +29,6 @@ def activity_text(stage, detail="", fraction=None):
     return (f'<div class="parda-activity-copy"><div class="parda-activity-title">'
             f'<strong>{label}</strong>{percent}</div>'
             f'<p role="status">{note}</p>{bar}</div>')
-
-
-class JobSlot:
-    """One local operator: cancel the old job before accepting a new one."""
-    def __init__(self):
-        self._lock = Lock()
-        self._current = None
-
-    def begin(self):
-        with self._lock:
-            if self._current is not None:
-                self._current.cancel()
-            self._current = Cancellation()
-            return self._current
-
-    def cancel(self):
-        with self._lock:
-            if self._current is not None:
-                self._current.cancel()
-                self._current = None
-                return True
-            return False
-
-    def finish(self, token):
-        with self._lock:
-            if self._current is token:
-                self._current = None
 
 
 def stream_job(job, token=None):

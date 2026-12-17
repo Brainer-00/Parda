@@ -126,6 +126,8 @@ def assess_document(image: np.ndarray, result: ProcessedImage, policy: Policy,
     """
     if policy.profile != "public" or policy.retain or result.detected.get("face", 0):
         return RiskDecision("withhold", "outside_evaluated_domain", None, None, None)
+    if result.ocr_diagnostics is not None and result.ocr_diagnostics.unresolved:
+        return RiskDecision("withhold", "unresolved_selected_field", None, None, None)
     if result.ocr_diagnostics is not None and result.ocr_diagnostics.layout_fields:
         return RiskDecision("withhold", "outside_evaluated_layout", None, None, None)
     values = features(image, result)

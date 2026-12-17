@@ -77,3 +77,7 @@ Group UI, tests and fictional fixtures in support/ so the presentation centers o
 ## D020 — Navigation-independent inference and protected live streaming
 
 Separate navigation from the inference lifecycle. The shared task coordinator requires confirmation of the current task ID before replacement and waits for cooperative cleanup. Keep one latest protected JPEG per camera session and serve it via a localhost multipart stream; invalidate streams on stop or enrollment changes. A slow client never queues old frames. The explicit faster all-text mode skips recognition; it deliberately masks labels and cannot promise full field coverage. Preserve the strict still-image export gate and show only a watermarked local review of incomplete masks when ANN assessment is off. The model graph reads and validates the actual historical report and bundled weights rather than presenting fabricated accuracy.
+
+## D021 — Public samples and focused cleanup
+
+Provide reproducible fictional, fully populated student front/back, CNIC-style and biodata fixtures, plus two compact authorized video excerpts for reproducible manual testing. Keep OCR annotations as generator output rather than publishing private documents. Remove the obsolete consuming preview accessor and unify the camera frame limit. Filter YOLOX candidates before the Python geometry loop, preserving candidate ordering, thresholds and all overlapping valid boxes. Do not alter detector calibration, trained artifacts or disclosure policies.

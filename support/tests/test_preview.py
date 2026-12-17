@@ -60,15 +60,16 @@ def test_preview_retains_latest_and_clears_on_pause():
         deadline = monotonic()+1
         while camera.count < 5 and monotonic()<deadline:
             sleep(.005)
-        sample,error = pump.take()
+        sample,error,running = pump.snapshot(pump.session)
+        assert running
         assert error is None and sample[0].index >= 4
         assert not sample[0].image.any()
         pump.pause()
-        assert pump.take() == (None,None)
+        assert pump.snapshot(pump.session) == (None,None,False)
         pump.resume()
     finally:
         pump.stop()
-    assert camera.stopped and pump.take() == (None,None)
+    assert camera.stopped and pump.snapshot(pump.session) == (None,None,False)
 
 
 def test_preview_failure_is_reported_without_cached_image():
@@ -80,7 +81,7 @@ def test_preview_failure_is_reported_without_cached_image():
     pump.resume()
     try:
         pump.thread.join(timeout=1)
-        assert pump.take() == (None,"ValueError")
+        assert pump.snapshot(pump.session) == (None,"ValueError",False)
     finally:
         pump.stop()
 

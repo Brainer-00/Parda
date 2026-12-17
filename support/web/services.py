@@ -86,7 +86,11 @@ def surveillance_image_job(rgb, detector, *, faces=None, plates=None, stage=None
 
 
 def plate_detector(detector):
-    return RTDETRPlateDetector() if detector == "RT-DETR" else PlateDetector()
+    if detector == "RT-DETR":
+        return RTDETRPlateDetector()
+    if detector == "YOLOX":
+        return PlateDetector()
+    raise ValueError("Unsupported detector")
 
 
 def video_job(source, destination, detector, stabilize, review, progress=None, stage=None, *, check_cancel=None):

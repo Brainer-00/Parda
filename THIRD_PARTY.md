@@ -32,3 +32,7 @@ Alternative plate candidate: https://huggingface.co/Topurrra/rtdetr-license-plat
 ## Browser-compatible video preview
 
 `imageio-ffmpeg==0.6.0` (https://github.com/imageio/imageio-ffmpeg, BSD-2-Clause for the Python wrapper; https://pypi.org/project/imageio-ffmpeg/0.6.0/) supplies a platform-specific FFmpeg executable when installed from a wheel. The tested Linux x86-64 wheel includes FFmpeg 7.0.2 with GPL-enabled libx264; its executable reports GPL v3 or later. Windows binary/license details should be checked with `imageio_ffmpeg.get_ffmpeg_exe()` and `ffmpeg -L` on the actual installation. Parda invokes the executable as a separate local process, does not commit or redistribute its binary, and encodes only the already processed video. Review applicable FFmpeg and H.264 obligations before distributing a packaged release. No new external weights or data.
+
+## Public test media
+
+The four documents in `sample_media/documents/` are project-generated fictional fixtures. The two clips in `sample_media/video/` are short, silent excerpts supplied by the maintainer, who confirmed permission to include them with visible plates for public testing. The clips' original source/license was not independently established; inclusion does not assert broader redistribution rights. See [sample provenance](sample_media/README.md).

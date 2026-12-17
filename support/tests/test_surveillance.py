@@ -133,3 +133,21 @@ def test_detailed_crop_failure_propagates():
             return []
     with pytest.raises(RuntimeError):
         DetailedPlateDetector(BrokenCrop()).detect(np.zeros((1080, 1920, 3), np.uint8))
+
+
+def test_plate_filter_preserves_candidate_order_and_boundary():
+    output = np.zeros((1, 8400, 6), np.float32)
+    # An invalid geometry below threshold must not affect selected boxes.
+    output[0, 1] = [100, 100, -10, 10, .1, 1]
+    output[0, 50] = [100, 100, 20, 10, .25, 1]
+    output[0, 8399] = [300, 100, 20, 10, .6, 1]
+    regions = decode(output, (320, 640, 3), (1, 1), (0, 0))
+    assert [r.x for r in regions] == [90, 290]
+    assert regions[0].confidence == .25
+
+
+@pytest.mark.parametrize("threshold", [float("nan"), 0, 1])
+def test_plate_decoder_rejects_invalid_threshold(threshold):
+    output = np.zeros((1, 8400, 6), np.float32)
+    with pytest.raises(ValueError, match="threshold"):
+        decode(output, (320, 640, 3), (1, 1), (0, 0), threshold)

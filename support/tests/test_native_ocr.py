@@ -11,6 +11,7 @@ from parda.pipeline import process_image
 from parda.policy import Policy
 from parda.text import TextDetector
 from support.fixtures.make_split_card import sample
+from support.fixtures.make_public_samples import ROOT, SAMPLES
 
 
 @pytest.fixture(scope="module")
@@ -56,3 +57,21 @@ def test_fast_live_native_detection_conceals_all_located_text():
     assert "fast all-text" in result.status
     for mask in [labels,*(raw for _,raw in annotations)]:
         assert np.all(result.image[cv2.resize(mask,size)>=32]==0)
+
+
+@pytest.mark.parametrize("filename", SAMPLES)
+def test_public_document_sample_native_ocr(detector, filename):
+    image, labels, annotations = SAMPLES[filename]()
+    saved = cv2.imread(str(ROOT / filename))
+    assert np.array_equal(saved, image), "Committed sample differs from its generator"
+
+    class NoFaces:
+        def detect(self, image):
+            return []
+
+    result = process_image(saved, NoFaces(), detector, Policy("public", frozenset()))
+    assert detector.last_diagnostics.unresolved == 0
+    assert np.array_equal(result.image[labels >= 32], saved[labels >= 32])
+    for category, mask in annotations:
+        assert category in result.masked
+        assert np.all(result.image[mask >= 32] == 0), "Annotated fictional value not fully masked"

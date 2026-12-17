@@ -25,6 +25,8 @@ def prepare(image: np.ndarray):
 
 def decode(output, image_shape, scale, pad, threshold=.25):
     """Export already decodes centers and widths, so no grid/exp transform."""
+    if not np.isfinite(threshold) or not 0 < threshold < 1:
+        raise ValueError("Invalid plate threshold")
     rows = np.asarray(output)
     if rows.shape != (1, 8400, 6) or not np.isfinite(rows).all():
         raise ValueError("Unexpected plate model output")
@@ -34,11 +36,11 @@ def decode(output, image_shape, scale, pad, threshold=.25):
     h, w = image_shape[:2]
     sx, sy = scale
     px, py = pad
-    boxes, scores = [], []
-    for cx, cy, bw, bh, obj, cls in rows:
-        confidence = float(obj * cls)
-        if confidence < threshold:
-            continue
+    scores = (rows[:, 4] * rows[:, 5]).astype(np.float64)
+    regions = []
+    # Filter first: most of the 8,400 candidates are below threshold.
+    for index in np.flatnonzero(scores >= threshold):
+        cx, cy, bw, bh = rows[index, :4]
         if bw <= 0 or bh <= 0:
             raise ValueError("Invalid plate geometry")
         x0 = float(np.clip((cx-bw/2-px)/sx, 0, w))
@@ -46,13 +48,9 @@ def decode(output, image_shape, scale, pad, threshold=.25):
         y0 = float(np.clip((cy-bh/2-py)/sy, 0, h))
         y1 = float(np.clip((cy+bh/2-py)/sy, 0, h))
         if x1 > x0 and y1 > y0:
-            boxes.append([x0, y0, x1-x0, y1-y0])
-            scores.append(confidence)
-    if not boxes:
-        return []
-    # Keep overlapping predictions rather than risk discarding part of a plate.
-    # Each selected box is masked; counts are candidate boxes, not unique plates.
-    return [Region("license_plate", *box, score) for box, score in zip(boxes, scores)]
+            regions.append(Region("license_plate", x0, y0, x1-x0, y1-y0, float(scores[index])))
+    # Preserve overlapping candidates rather than discard partial coverage.
+    return regions
 
 
 def validate_input(item):

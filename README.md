@@ -60,16 +60,22 @@ python -m support.web.app
 
 Open **http://127.0.0.1:7860** in one local browser tab. Stop the camera/task and press Ctrl+C in the terminal when finished. See [troubleshooting and CLI demos](docs/deployment.md) if needed.
 
-## Quick demo
+## Quick demo — ready-to-use test media
 
-```powershell
-python -m support.fixtures.make_identity_sample
-python -m support.fixtures.make_split_card
-```
+All samples are included in [`sample_media/`](sample_media/README.md) so no private ID or extra download is needed.
 
-- Upload `local/split-card.png` under Documents & portraits with all seven categories enabled and risk assessment off. Compare the result with the original privately.
-- Process a short authorized MP4 (5–10 seconds, ideally 640×480 or 720p). Switch to Model during processing; return to Video for the completed download.
-- Try Live camera's detailed and fast all-text modes. Enroll only a consenting presenter in Presenter. Stop both camera modes explicitly when finished.
+| Documents & portraits | Video |
+| --- | --- |
+| [Student card front](sample_media/documents/student-card-front.png) | [Parking CCTV](sample_media/video/parking-cctv.mp4) |
+| [Student card back](sample_media/documents/student-card-back.png) | [Pakistan traffic](sample_media/video/pakistan-traffic.mp4) |
+| [CNIC-style fictional card](sample_media/documents/identity-card.png) | Both: 8 s, silent, 960×540, 15 FPS |
+| [Jane Doe biodata form](sample_media/documents/jane-doe-biodata.png) | Use RT-DETR or YOLOX |
+
+- For documents, enable all categories and leave risk assessment off for these expanded layouts.
+- For video, switch to Model during processing, then return to Video for the completed result.
+- For camera modes, try detailed and fast all-text options; enroll a consenting presenter only.
+
+The four document samples use entirely fictional identities and clearly invalid ID numbers. The videos are authorized testing excerpts; no original private document scans or audio are included. See the [sample guide](sample_media/README.md) for expected results and provenance.
 
 ## Neural networks and governance
 
@@ -87,13 +93,14 @@ The project's trained 8 → 16 → 8 → 1 MLP has 289 parameters and was traine
 | `support/web/` | Local Gradio workspace |
 | `support/tests/` | Regression tests |
 | `support/fixtures/` | Fictional demo generators |
+| `sample_media/` | Fictional documents, authorized short surveillance clips and test instructions |
 | `training/`, `models/` | ANN training, artifacts and external-model setup |
 | `docs/`, `config/` | Documentation and executable governance policy |
 
 ## Verification and limitations
 
-See [release verification and recorded experiments](docs/project-status.md). The tests cover actual native RapidOCR on fictional cards, PNG and MP4/H.264 processing, camera lifecycle with simulated capture, Gradio event serialization, task conflict handling and ANN report validation. Physical Windows webcam speed, browser rendering and real-media recall require the operator's final hardware check.
+**238 regression tests passed.** See [release verification and recorded experiments](docs/project-status.md). The tests cover actual native RapidOCR on fictional cards, PNG and MP4/H.264 processing, camera lifecycle with simulated capture, Gradio event serialization, task conflict handling and ANN report validation. Physical Windows webcam speed, browser rendering and real-media recall require the operator's final hardware check.
 
-Detailed OCR is CPU-intensive; fast all-text mode trades field selection and label preservation for speed. Neither mode guarantees real-time FPS. Small, blurred, rotated, handwritten, unsupported or Urdu-script fields may be missed. Date of birth, blood group and signatures are outside the seven supported categories. A review preview may contain missed sensitive details. Keep authorized originals, partial previews and outputs local; do not commit personal media.
+Detailed OCR is CPU-intensive; fast all-text mode trades field selection and label preservation for speed. Neither mode guarantees real-time FPS. Small, blurred, rotated, handwritten, unsupported or Urdu-script fields may be missed. Date of birth, blood group and signatures are outside the seven supported categories. A review preview may contain missed sensitive details. Keep personal originals, partial previews and outputs local; only the expressly authorized public test clips and fictional documents belong in the repository.
 
 [Privacy notice](PRIVACY.md) · [Security](SECURITY.md) · [Third-party provenance](THIRD_PARTY.md)

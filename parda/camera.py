@@ -27,6 +27,10 @@ class CameraSession:
     def active(self):
         return self.capture is not None
 
+    @property
+    def frame_limit(self):
+        return 1280 if self.mode == "document" and not getattr(self.document, "fast_text", False) else 640
+
     def start(self, index=0, *, mode="presenter"):
         with self.lock:
             self.stop()
@@ -35,9 +39,9 @@ class CameraSession:
             self.mode = mode
             try:
                 self.capture = self.capture_factory(index)
-                detailed = mode == "document" and not getattr(self.document,"fast_text",False)
-                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280 if detailed else 640)
-                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if detailed else 480)
+                width = self.frame_limit
+                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720 if width == 1280 else 480)
                 for prop, value in ((cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
                     try:
                         self.capture.set(prop, value)
@@ -65,7 +69,7 @@ class CameraSession:
             self.stop()
             raise CameraFrameError("Camera frame unavailable")
         h, w = frame.shape[:2]
-        limit = 1280 if self.mode == "document" and not getattr(self.document,"fast_text",False) else 640
+        limit = self.frame_limit
         if max(h, w) > limit:
             scale = limit / max(h, w)
             frame = cv2.resize(frame, (max(1, round(w*scale)), max(1, round(h*scale))))

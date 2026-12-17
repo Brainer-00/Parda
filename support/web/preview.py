@@ -249,20 +249,11 @@ class PreviewPump:
             if callback is not None and ticket is not None:
                 callback(ticket)
 
-    def take(self, wait=0):
-        """Consume latest sample (used by local tests and diagnostics)."""
-        with self.ready:
-            if wait and self.latest is None and self.error is None:
-                self.ready.wait_for(lambda: self.latest is not None or self.error is not None
-                                    or self.stop_event.is_set(),timeout=wait)
-            value,self.latest = self.latest,None
-            return value,self.error
-
     def snapshot(self, session):
         with self.ready:
             if session != self.session:
                 return None,None,False
-            return self.latest,self.error,self.running and not self._cancelled()
+            return self.latest,self.error,self.running and not self.stop_event.is_set() and not self._cancelled()
 
     async def frames(self, session):
         """Multipart body; slow clients skip old protected JPEGs."""
